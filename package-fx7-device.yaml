@@ -1,0 +1,155 @@
+# Пакет гарнитуры Fodsports FX7 (BLE). Требует package-fx7-poller.yaml (общий клиент).
+# Подключать через packages с подстановками:
+#   fx7_id: префикс ID без пробелов (va, vv, reserv)
+#   fx7_mac: адрес гарнитуры — в BLE она объявляется под своим классическим (public), не под адресом в интеркоме
+#   fx7_device_id: должен совпадать с записью в esphome: devices:
+#
+# Протокол: docs/fodsports-fx7-protocol.md
+#
+# Постоянное соединение с ESP32 невозможно: без шифрования FX7 рвёт BLE-связь примерно через 11 с
+# (причина 0x13), а BLE-сопряжение отвергает (auth fail 0x52 — SMP pairing not supported): ключи для
+# BLE она берёт только из классического сопряжения, которого у C6 нет. Но уведомление Battery Service
+# (0x180F / 0x2A19) успевает прийти до разрыва. Поэтому: когда гарнитуру недавно слышали в эфире, а общий
+# клиент свободен, занимаем его, ждём заряд и отпускаем. Не чаще раза в 5 минут на гарнитуру.
+#
+# «Present» — гарнитуру слышали в эфире или читали с неё заряд за последние 10 минут.
+---
+globals:
+  # Опрашивать ли (переключатель Connect). Не сохраняется: после перезагрузки опрос включён.
+  - id: fx7_want_${fx7_id}
+    type: bool
+    restore_value: false
+    initial_value: "true"
+  # millis() последнего признака жизни: реклама или заряд
+  - id: fx7_last_seen_${fx7_id}
+    type: uint32_t
+    initial_value: "0"
+  # millis() последнего удачного чтения и последней попытки
+  - id: fx7_last_read_${fx7_id}
+    type: uint32_t
+    initial_value: "0"
+  - id: fx7_last_try_${fx7_id}
+    type: uint32_t
+    initial_value: "0"
+  # Значение fx7_read_seq на момент захвата клиента
+  - id: fx7_seq_mark_${fx7_id}
+    type: uint32_t
+    initial_value: "0"
+
+esp32_ble_tracker:
+  on_ble_advertise:
+    - mac_address: "${fx7_mac}"
+      then:
+        - lambda: |-
+            id(fx7_last_seen_${fx7_id}) = millis();
+            id(fx7_rssi_${fx7_id}).publish_state(x.get_rssi());
+
+script:
+  - id: fx7_release_${fx7_id}
+    then:
+      - lambda: |-
+          if (id(fx7_turn) == "${fx7_id}") {
+            id(fx7_poller)->set_enabled(false);
+            id(fx7_turn).clear();
+          }
+
+interval:
+  - interval: 2s
+    then:
+      - lambda: |-
+          static const std::string me = "${fx7_id}";
+          const uint32_t now = millis();
+          if (id(fx7_turn) == me) {
+            if (id(fx7_read_seq) != id(fx7_seq_mark_${fx7_id})) {
+              id(fx7_battery_${fx7_id}).publish_state(id(fx7_read_value));
+              id(fx7_last_read_${fx7_id}) = now;
+              id(fx7_last_seen_${fx7_id}) = now;
+              id(fx7_release_${fx7_id}).execute();
+            } else if (!id(fx7_want_${fx7_id}) || now - id(fx7_turn_started) > 45000) {
+              // Не дождались заряда — отпускаем, следующая попытка не раньше чем через минуту
+              id(fx7_release_${fx7_id}).execute();
+            }
+            return;
+          }
+          if (!id(fx7_turn).empty() || !id(fx7_want_${fx7_id})) return;
+          const uint32_t seen = id(fx7_last_seen_${fx7_id});
+          if (seen == 0 || now - seen > 60000) return;                    // не в эфире
+          const uint32_t read = id(fx7_last_read_${fx7_id});
+          if (read != 0 && now - read < 5 * 60 * 1000) return;            // заряд свежий
+          const uint32_t tried = id(fx7_last_try_${fx7_id});
+          if (tried != 0 && now - tried < 60000) return;                  // пауза после неудачи
+          uint64_t addr = 0;
+          for (const char *p = "${fx7_mac}"; *p; p++) {
+            char ch = *p;
+            if (ch == ':') continue;
+            addr = (addr << 4) | (ch <= '9' ? ch - '0' : (ch | 0x20) - 'a' + 10);
+          }
+          id(fx7_turn) = me;
+          id(fx7_turn_started) = now;
+          id(fx7_last_try_${fx7_id}) = now;
+          id(fx7_seq_mark_${fx7_id}) = id(fx7_read_seq);
+          id(fx7_poller)->set_address(addr);
+          id(fx7_poller)->set_enabled(true);
+
+sensor:
+  - platform: template
+    id: fx7_battery_${fx7_id}
+    name: "Battery"
+    device_id: ${fx7_device_id}
+    device_class: battery
+    state_class: measurement
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: never
+    web_server:
+      sorting_group_id: "sorting_group_fx7_${fx7_id}"
+      sorting_weight: 2
+
+  # Уровень сигнала из рекламы — соединение для этого не нужно
+  - platform: template
+    id: fx7_rssi_${fx7_id}
+    name: "RSSI"
+    device_id: ${fx7_device_id}
+    device_class: signal_strength
+    unit_of_measurement: "dBm"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+    filters:
+      - throttle: 30s
+    web_server:
+      sorting_group_id: "sorting_group_fx7_${fx7_id}"
+      sorting_weight: 3
+
+binary_sensor:
+  - platform: template
+    id: fx7_present_${fx7_id}
+    name: "Present"
+    device_class: presence
+    device_id: ${fx7_device_id}
+    lambda: |-
+      uint32_t t = id(fx7_last_seen_${fx7_id});
+      return t != 0 && millis() - t < 10 * 60 * 1000;
+    web_server:
+      sorting_group_id: "sorting_group_fx7_${fx7_id}"
+      sorting_weight: 0
+
+switch:
+  # Опрашивать ли гарнитуру. Выключить, если мешает фирменному приложению.
+  - platform: template
+    name: "Connect"
+    id: ble_connect_fx7_${fx7_id}
+    device_id: ${fx7_device_id}
+    icon: mdi:bluetooth-connect
+    entity_category: config
+    lambda: "return id(fx7_want_${fx7_id});"
+    # По умолчанию шаблонный переключатель при загрузке выполняет turn_off — и выключал бы опрос
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: "id(fx7_want_${fx7_id}) = true;"
+    turn_off_action:
+      - lambda: "id(fx7_want_${fx7_id}) = false;"
+      - script.execute: fx7_release_${fx7_id}
+    web_server:
+      sorting_group_id: "sorting_group_fx7_${fx7_id}"
+      sorting_weight: 1

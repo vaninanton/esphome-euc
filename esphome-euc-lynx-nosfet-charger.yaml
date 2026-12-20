@@ -116,28 +116,26 @@ light:
     entity_category: "diagnostic"
 # 4 BLE-клиента (Lynx + Aero + Xeno + charger) — дефолтных 3 слотов не хватает
 esp32_ble:
+  id: ble_stack
   max_connections: 4
 esp32_ble_tracker:
 switch:
+  # Включает и выключает весь стек BLE. Состояние — реальное состояние стека, а не наличие соединений;
+  # выбор переживает перезагрузку. Точечно управлять устройствами — их переключателями «Connect».
   - platform: template
     name: "Bluetooth"
     id: ble_all
     icon: mdi:bluetooth
     entity_category: config
+    restore_mode: RESTORE_DEFAULT_ON
     web_server:
       sorting_group_id: sorting_group_configuration
       sorting_weight: 0
-    lambda: "return id(connected_lynx).state || id(connected_nosfet).state || id(connected_xeno).state || id(charger_connected_fast_charger).state;"
-    turn_off_action:
-      - switch.turn_off: ble_connect_lynx
-      - switch.turn_off: ble_connect_nosfet
-      - switch.turn_off: ble_connect_xeno
-      - switch.turn_off: ble_connect_fast_charger
+    lambda: "return id(ble_stack).is_active();"
     turn_on_action:
-      - switch.turn_on: ble_connect_lynx
-      - switch.turn_on: ble_connect_nosfet
-      - switch.turn_on: ble_connect_xeno
-      - switch.turn_on: ble_connect_fast_charger
+      - ble.enable:
+    turn_off_action:
+      - ble.disable:
 button:
   - platform: restart
     name: "Restart ESP32"
