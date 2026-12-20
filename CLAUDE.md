@@ -32,13 +32,29 @@ Entry-point configs, each a different device combination:
 | `esphome-euc-lynx-charger.yaml` | Veteran Lynx + Fast charger |
 | `esphome-euc-nosfet-charger.yaml` | Nosfet Aero + Fast charger |
 | `esphome-euc-lynx-nosfet-charger.yaml` | Veteran Lynx + Nosfet Aero + Nosfet Xeno + Fast charger |
-| `esphome-euc-lynx-nosfet-charger-c6.yaml` | same, for XIAO ESP32C6 board |
+| `esphome-euc-lynx-nosfet-charger-c6.yaml` | same + three Fodsports FX7 headsets, for XIAO ESP32C6 board |
 
 Each config composes reusable packages via `!include`:
 - `package-veteran-device.yaml` — one Veteran/NOSFET wheel (parameterised via vars)
 - `package-charger-device.yaml` — one Fast charger (parameterised via vars)
+- `package-fx7-poller.yaml` — the single BLE client shared by all FX7 headsets; include once, before the devices
+- `package-fx7-device.yaml` — one Fodsports FX7 headset: battery, presence, RSSI (vars `fx7_id`, `fx7_mac`, `fx7_device_id`)
 
-The entry-point YAML owns: `esphome:` devices list, `web_server:` sorting_groups, and the `switch: Bluetooth` / `binary_sensor: any_ble_connected` lambdas that reference all active device IDs by name.
+The entry-point YAML owns: `esphome:` devices list, `web_server:` sorting_groups, the `switch: Bluetooth` and the
+`binary_sensor: any_ble_connected` lambda (status LED) that references the wheel/charger IDs by name.
+
+`switch: Bluetooth` turns the whole BLE stack on and off (`ble.enable` / `ble.disable`, state from
+`id(ble_stack).is_active()`, `restore_mode: RESTORE_DEFAULT_ON`). It needs `esp32_ble: id: ble_stack` and holds
+no device lists; per-device control is each package's `Connect` switch. Template switches default to
+`ALWAYS_OFF`, which runs `turn_off_action` at boot — give every template switch with actions an explicit
+`restore_mode`.
+
+## BLE client limit: at most 6 `ble_client`s
+
+Bluedroid allows `GATT_MAX_APPS = 8` GATT apps and uses two itself; every `ble_client` registers one. The
+seventh fails registration with status 133 and is marked FAILED (`ble_client is marked FAILED: unspecified`) —
+which one depends on registration order, so a different wheel or the charger drops each boot. Raising
+`max_connections` does not help. FX7 headsets therefore share one client (`package-fx7-poller.yaml`).
 
 ## Custom Component: `veteran`
 
@@ -79,6 +95,24 @@ Extended payload sub-types (byte 46): `0x00/0x04` Live (controller temp, BMS cur
 
 `package-charger-device.yaml` vars: `charger_id`, `charger_mac`, `charger_device_id`.
 
+## Fodsports FX7 headsets
+
+`package-fx7-device.yaml` reads only the standard Battery Service (`180F`/`2A19`). A persistent link is
+impossible: FX7 drops an unencrypted LE link after ~11 s (reason `0x13`) and rejects LE pairing
+(`auth fail 0x52`, SMP pairing not supported) — its LE keys come only from classic pairing, which the C6
+lacks. The battery notification still arrives before the drop, so the headsets poll: when a headset was heard
+in an advert within the last minute and the shared `fx7_poller` client is free (`fx7_turn` empty), its package
+takes the client (`set_address` + `set_enabled(true)`), waits for the value (`fx7_read_seq` changes), then
+releases it. At most once per 5 min per headset; a failed attempt (45 s) backs off for a minute.
+
+- `Present` = seen in an advert or read within the last 10 min; `RSSI` comes from adverts, not the link.
+- `Connect` is a template switch over the `fx7_want_*` global with `restore_mode: DISABLED`.
+- `fx7_mac` is the headset's public address — the BLE advertising address equals the classic one
+  (`10:90:41:…`), but it is not the intercom address from event 13. All units advertise the same name
+  `FODSPORTS FX7`; with one headset powered on, the C6 logs it under tag `fx7` (`on_ble_advertise`).
+- Headsets are not part of the status LED.
+- Protocol notes and the browser test page: `docs/fodsports-fx7-protocol.md`, `tools/fx7-probe/`.
+
 `euc_charge_voltage_offset` is used in **both** directions and needs no empirical calibration:
 outgoing `set_max_charge` encodes `byte24 = clamp((volts - base) * 10, 0, 120)`, and the incoming
 value decodes as `base * 10 + packet[64]`, published as `/10`. Byte 64 is the same byte the command
@@ -97,7 +131,7 @@ On the C6 board, `esp32_ble` needs an sdkconfig override or only ONE BLE connect
 ```yaml
 sdkconfig_options:
   CONFIG_BT_BLE_50_FEATURES_SUPPORTED: n
-  CONFIG_BT_LE_MAX_CONNECTIONS: "4"
+  CONFIG_BT_LE_MAX_CONNECTIONS: "7"   # must match esp32_ble: max_connections
 ```
 
 - **BLE 4.2 vs 5.0** — ESPHome forces `CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y`, while on C6 (`SOC_BLE_50_SUPPORTED`)
@@ -118,6 +152,7 @@ wifi_ssid / wifi_password
 ha_encryption_key
 euc_veteran_mac / euc_nosfet_mac / euc_xeno_mac
 fast_charger_mac
+fx7_va_mac / fx7_vv_mac / fx7_reserv_mac
 ```
 
 ## Protocol Docs

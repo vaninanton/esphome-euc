@@ -16,6 +16,12 @@ esphome:
       name: "Nosfet Xeno"
     - id: charger_device
       name: "Fast charger"
+    - id: fx7_va_device
+      name: "Fodsports FX7-VA"
+    - id: fx7_vv_device
+      name: "Fodsports FX7-VV"
+    - id: fx7_reserv_device
+      name: "Fodsports FX7-RESERV"
   # XIAO ESP32C6: enable RF switch (GPIO3 LOW) and select onboard antenna (GPIO14 LOW)
   on_boot:
     priority: 800
@@ -65,6 +71,26 @@ packages:
       charger_id: fast_charger
       charger_mac: !secret fast_charger_mac
       charger_device_id: charger_device
+  # Один общий BLE-клиент на все гарнитуры: седьмой ble_client Bluedroid уже не регистрирует
+  - !include package-fx7-poller.yaml
+  - !include
+    file: package-fx7-device.yaml
+    vars:
+      fx7_id: va
+      fx7_mac: !secret fx7_va_mac
+      fx7_device_id: fx7_va_device
+  - !include
+    file: package-fx7-device.yaml
+    vars:
+      fx7_id: vv
+      fx7_mac: !secret fx7_vv_mac
+      fx7_device_id: fx7_vv_device
+  - !include
+    file: package-fx7-device.yaml
+    vars:
+      fx7_id: reserv
+      fx7_mac: !secret fx7_reserv_mac
+      fx7_device_id: fx7_reserv_device
 esp32:
   board: seeed_xiao_esp32c6
   variant: esp32c6
@@ -79,7 +105,7 @@ esp32:
       CONFIG_BT_BLE_50_FEATURES_SUPPORTED: n
       # ESPHome под max_connections выставляет CONFIG_BTDM_CTRL_BLE_MAX_CONN — опцию
       # контроллера классического ESP32. У C6 контроллер другой, его лимит задаём сами.
-      CONFIG_BT_LE_MAX_CONNECTIONS: "4"
+      CONFIG_BT_LE_MAX_CONNECTIONS: "5"
 logger:
   level: INFO
 wifi:
@@ -115,6 +141,15 @@ web_server:
     - id: sorting_group_xeno
       name: "Nosfet Xeno"
       sorting_weight: 40
+    - id: sorting_group_fx7_va
+      name: "Fodsports FX7-VA"
+      sorting_weight: 50
+    - id: sorting_group_fx7_vv
+      name: "Fodsports FX7-VV"
+      sorting_weight: 60
+    - id: sorting_group_fx7_reserv
+      name: "Fodsports FX7-RESERV"
+      sorting_weight: 70
 # XIAO ESP32C6 RF antenna switch:
 #   GPIO3  = RF switch power, must be LOW to enable the switch
 #   GPIO14 = antenna select, LOW = onboard PCB antenna, HIGH = external u.FL
@@ -138,30 +173,43 @@ light:
     output: gpio_d2
     internal: true
     entity_category: "diagnostic"
-# 4 BLE-клиента (Lynx + Aero + Xeno + charger) — дефолтных 3 слотов не хватает
+# 5 BLE-клиентов (Lynx + Aero + Xeno + charger + общий для FX7) — дефолтных 3 слотов не хватает.
+# Больше шести клиентов не встанет: Bluedroid даёт 8 GATT-приложений, два занимает сам (GATT_MAX_APPS).
 esp32_ble:
-  max_connections: 4
+  id: ble_stack
+  max_connections: 5
 esp32_ble_tracker:
+  # Все FX7 объявляют одно имя «FODSPORTS FX7», поэтому BLE-адрес каждой гарнитуры видно только так:
+  # включить одну гарнитуру и прочитать лог. Не чаще раза в 30 с на адрес — реклама идёт каждые 0.3–1 с.
+  on_ble_advertise:
+    - then:
+        - lambda: |-
+            std::string name = x.get_name().str();
+            if (name.rfind("FODSPORTS", 0) != 0) return;
+            static std::map<uint64_t, uint32_t> last_seen;
+            uint32_t now = millis();
+            auto it = last_seen.find(x.address_uint64());
+            if (it != last_seen.end() && now - it->second < 30000) return;
+            last_seen[x.address_uint64()] = now;
+            ESP_LOGI("fx7", "В эфире %s: %s, тип адреса %d, RSSI %d",
+                     name.c_str(), x.address_str().c_str(), (int) x.get_address_type(), x.get_rssi());
 switch:
+  # Включает и выключает весь стек BLE. Состояние — реальное состояние стека, а не наличие соединений;
+  # выбор переживает перезагрузку. Точечно управлять устройствами — их переключателями «Connect».
   - platform: template
     name: "Bluetooth"
     id: ble_all
     icon: mdi:bluetooth
     entity_category: config
+    restore_mode: RESTORE_DEFAULT_ON
     web_server:
       sorting_group_id: sorting_group_configuration
       sorting_weight: 0
-    lambda: "return id(connected_lynx).state || id(connected_nosfet).state || id(connected_xeno).state || id(charger_connected_fast_charger).state;"
-    turn_off_action:
-      - switch.turn_off: ble_connect_lynx
-      - switch.turn_off: ble_connect_nosfet
-      - switch.turn_off: ble_connect_xeno
-      - switch.turn_off: ble_connect_fast_charger
+    lambda: "return id(ble_stack).is_active();"
     turn_on_action:
-      - switch.turn_on: ble_connect_lynx
-      - switch.turn_on: ble_connect_nosfet
-      - switch.turn_on: ble_connect_xeno
-      - switch.turn_on: ble_connect_fast_charger
+      - ble.enable:
+    turn_off_action:
+      - ble.disable:
 button:
   - platform: restart
     name: "Restart ESP32"

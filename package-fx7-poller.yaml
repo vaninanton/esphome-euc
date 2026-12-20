@@ -1,0 +1,48 @@
+# Общий BLE-клиент для всех гарнитур Fodsports FX7. Подключать один раз, до package-fx7-device.yaml.
+#
+# Зачем общий: Bluedroid допускает GATT_MAX_APPS = 8 приложений, два из них занимает сам стек, а каждый
+# ble_client регистрирует своё. Седьмой клиент получает отказ регистрации (status 133) и помечается FAILED —
+# так отваливались то колесо, то зарядка. Гарнитуры всё равно опрашиваются по одной и коротко
+# (см. package-fx7-device.yaml), поэтому им хватает одного клиента, который по очереди берёт их адреса.
+---
+globals:
+  # fx7_id гарнитуры, которая сейчас держит клиент; пусто — клиент свободен
+  - id: fx7_turn
+    type: std::string
+  - id: fx7_turn_started
+    type: uint32_t
+    initial_value: "0"
+  # Последний полученный заряд и счётчик получений — владелец клиента забирает значение себе
+  - id: fx7_read_value
+    type: float
+    initial_value: "NAN"
+  - id: fx7_read_seq
+    type: uint32_t
+    initial_value: "0"
+
+ble_client:
+  # Адрес-заглушка: пока клиент никому не выдан, он ни с кем не совпадает
+  - mac_address: "02:00:00:00:00:00"
+    id: fx7_poller
+    auto_connect: true
+
+sensor:
+  - platform: ble_client
+    type: characteristic
+    id: fx7_poller_battery
+    internal: true
+    ble_client_id: fx7_poller
+    service_uuid: "180F"
+    characteristic_uuid: "2A19"
+    notify: true
+    lambda: |-
+      if (x.empty()) return NAN;
+      return (float) x[0];
+    # При разрыве датчик сам публикует NAN
+    filters:
+      - filter_out: nan
+    on_value:
+      then:
+        - lambda: |-
+            id(fx7_read_value) = x;
+            id(fx7_read_seq)++;
