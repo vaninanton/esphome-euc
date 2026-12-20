@@ -1,0 +1,1285 @@
+<title>FX7 Control</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: instrument panel — sticky status bar; monitor (intercom hero + tiles), settings grid, engineering below */
+  :root {
+    --bg: #f4f2ee;
+    --panel: #fffefb;
+    --panel-2: #eceae4;
+    --line: #d8d4ca;
+    --fg: #23211d;
+    --dim: #6f6a60;
+    --accent: #b26a00;
+    --accent-soft: #f6e4c8;
+    --ok: #2f7d4f;
+    --warn: #96650a;
+    --err: #a8352a;
+    --tx: #1f5c86;
+    --on-accent: #ffffff;
+    --font-ui: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --panel: #1d2024; --panel-2: #23262b; --line: #32373d;
+      --fg: #e8e6e1; --dim: #9a978f; --accent: #f0a93c; --accent-soft: #3a2d16;
+      --ok: #62c489; --warn: #e2b451; --err: #e8766a; --tx: #74b4e0; --on-accent: #1a1407;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15171a; --panel: #1d2024; --panel-2: #23262b; --line: #32373d;
+    --fg: #e8e6e1; --dim: #9a978f; --accent: #f0a93c; --accent-soft: #3a2d16;
+    --ok: #62c489; --warn: #e2b451; --err: #e8766a; --tx: #74b4e0; --on-accent: #1a1407;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.5; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+
+  .wrap {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0 40px;
+    max-width: 1180px; margin: 0 auto;
+  }
+
+  header.bar {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+    padding-block: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  }
+  .brand { display: flex; flex-direction: column; gap: 1px; margin-right: auto; min-width: 0; }
+  .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+  .brand span { font-size: 12px; color: var(--dim); font-family: var(--font-mono); overflow-wrap: anywhere; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: var(--font-mono); font-size: 12px; padding: 5px 11px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--dim); white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+  [data-s="on"] { color: var(--ok); } [data-s="on"] .dot { background: var(--ok); }
+  [data-s="busy"] { color: var(--warn); } [data-s="busy"] .dot { background: var(--warn); }
+  [data-s="err"] { color: var(--err); } [data-s="err"] .dot { background: var(--err); }
+  .pill[data-s="on"] { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+
+  button {
+    font-family: var(--font-ui); font-size: 13px; font-weight: 500; color: var(--fg);
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px;
+    padding: 7px 12px; cursor: pointer; text-align: left;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; text-align: center; }
+  button.ghost { background: transparent; }
+
+  .banner {
+    margin-top: 14px; padding: 11px 14px; border-radius: 10px; font-size: 13.5px;
+    border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line));
+    background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+  }
+  .banner strong { display: block; margin-bottom: 2px; }
+  .banner code { font-family: var(--font-mono); font-size: 12.5px; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+
+  section { padding-top: 22px; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .sec-head h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; margin: 0; text-wrap: balance; }
+  .sec-head p { margin: 0; font-size: 12.5px; color: var(--dim); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+  .card > h3 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); margin: 0 0 10px; }
+  .hint { font-size: 12px; color: var(--dim); margin: 8px 0 0; }
+  .mono { font-family: var(--font-mono); font-size: 12px; }
+
+  /* monitor */
+  .monitor { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .monitor { grid-template-columns: minmax(0, 1fr); } }
+
+  .ic-top { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .ic-count { font-family: var(--font-mono); font-size: 54px; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ic-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+  .ic-state { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .ic-state[data-s="on"] { color: var(--ok); } .ic-state[data-s="busy"] { color: var(--warn); } .ic-state[data-s="off"] { color: var(--dim); }
+  .ic-sub { font-size: 13px; color: var(--dim); }
+  .meter { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin-top: 4px; }
+  .meter i { height: 14px; border-radius: 2px; background: var(--panel-2); border: 1px solid var(--line); }
+  .meter i.lit { background: var(--accent); border-color: var(--accent); }
+  .meter-row { margin-top: 14px; }
+  .meter-label { display: flex; justify-content: space-between; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); font-weight: 600; }
+  .meter-label span:last-child { font-family: var(--font-mono); text-transform: none; letter-spacing: 0; color: var(--fg); }
+
+  .peers { margin-top: 14px; display: flex; flex-direction: column; gap: 3px; }
+  .peers-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); font-weight: 600; }
+  .peer { font-family: var(--font-mono); font-size: 12.5px; color: var(--dim); display: flex; gap: 10px; flex-wrap: wrap; }
+  .peer.on { color: var(--ok); }
+
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .tile { background: var(--panel); padding: 11px 13px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tile dt { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); font-weight: 600; }
+  .tile dd { margin: 0; font-family: var(--font-mono); font-size: 19px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .tile dd small { font-size: 11.5px; color: var(--dim); display: block; }
+  .tile dd.live { color: var(--accent); }
+  .actions { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--dim); font-family: var(--font-mono); }
+
+  /* settings */
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+  .set { display: flex; flex-direction: column; gap: 10px; }
+  .set-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .set-name { font-weight: 600; font-size: 14.5px; }
+  .chip { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+  .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+  .set-foot { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; font-size: 12px; }
+  .badge { color: var(--dim); }
+  .badge[data-s="on"] { color: var(--ok); } .badge[data-s="busy"] { color: var(--warn); } .badge[data-s="err"] { color: var(--err); }
+  .set .hint { margin: 0; }
+
+  .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; text-align: center; background: var(--panel-2); min-width: 64px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+  .slider-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .vol-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; min-width: 9ch; text-align: right; }
+  input[type="text"], input[type="number"], select {
+    font-family: var(--font-mono); font-size: 13px; background: var(--panel-2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; min-width: 0; width: 100%;
+  }
+  .freq-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+  .freq-row button { text-align: center; }
+
+  /* engineering */
+  details.eng > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  details.eng > summary::-webkit-details-marker { display: none; }
+  details.eng > summary h2::before { content: "▸ "; color: var(--dim); }
+  details.eng[open] > summary h2::before { content: "▾ "; }
+  .eng-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 330px); gap: 14px; align-items: start; margin-top: 10px; }
+  @media (max-width: 860px) { .eng-grid { grid-template-columns: minmax(0, 1fr); } }
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn-grid.one { grid-template-columns: 1fr; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--dim); font-weight: 600; }
+  .raw-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; align-items: end; }
+  @media (max-width: 520px) { .raw-row { grid-template-columns: 1fr; } }
+
+  .log-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .log-head h3 { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); }
+  .log-head .spacer { margin-left: auto; }
+  .log { font-family: var(--font-mono); font-size: 12px; line-height: 1.55; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 10px; height: 440px; overflow: auto; }
+  .row { display: grid; grid-template-columns: 62px 16px minmax(0, 1fr); gap: 8px; padding: 2px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+  .row:last-child { border-bottom: 0; }
+  .row .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .row.out .d { color: var(--accent); } .row.in .d { color: var(--tx); } .row.sys .d { color: var(--dim); } .row.bad .d { color: var(--err); }
+  .row .m { min-width: 0; } .row .txt { display: block; } .row .hex { color: var(--dim); word-break: break-all; }
+
+  .snap { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .snap td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .snap td:first-child { color: var(--dim); white-space: nowrap; }
+  .snap tr.changed td { color: var(--accent); }
+  .snap-wrap { overflow-x: auto; margin-top: 8px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="bar">
+    <div class="brand">
+      <h1 id="title">FX7 Control</h1>
+      <span id="devInfo">Fodsports FX7 по BLE &middot; GAIA V1/V2</span>
+    </div>
+    <span class="pill" id="gaiaPill" data-s="off" title="Канал команд GAIA"><span class="dot"></span><span id="gaiaText">GAIA —</span></span>
+    <span class="pill" id="status" data-s="off"><span class="dot"></span><span id="statusText">не подключено</span></span>
+    <button class="primary" id="btnConnect">Подключить гарнитуру</button>
+    <button class="ghost" id="btnDisconnect" disabled>Отключить</button>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <section>
+    <div class="sec-head">
+      <h2>Сейчас</h2>
+      <p id="monNote">Значения появятся после подключения: гарнитура сама присылает состояние, как только на него подписались.</p>
+    </div>
+    <div class="monitor">
+      <div class="card">
+        <h3>Интерком</h3>
+        <div class="ic-top">
+          <div class="ic-count" id="icCount">&mdash;</div>
+          <div class="ic-meta">
+            <div class="ic-state" id="icState" data-s="off">нет данных</div>
+            <div class="ic-sub" id="icType">тип интеркома и число участников приходят событием 20</div>
+            <div class="ic-sub" id="icPeople"></div>
+          </div>
+        </div>
+        <div class="meter-row">
+          <div class="meter-label"><span>Громкость интеркома</span><span id="icVolText">&mdash;</span></div>
+          <div class="meter" id="icMeter"></div>
+          <p class="hint">Меняется только колёсиком и только когда музыка не играет: при музыке колёсико крутит громкость музыки. Команда <span class="mono">SET_VOLUME</span> на FX7 отвечает SUCCESS и ничего не делает.</p>
+        </div>
+        <div class="peers" id="peers" hidden></div>
+        <div class="set-foot" style="margin-top:14px">
+          <div class="seg" role="group" aria-label="Микрофон">
+            <button data-mic="14" disabled>Микрофон вкл</button>
+            <button data-mic="04" disabled>Микрофон выкл</button>
+          </div>
+          <span class="badge" id="micBadge">гарнитура отвечает звуком, событий нет</span>
+        </div>
+        <div class="set-foot" style="margin-top:8px">
+          <button id="icOff" disabled>Выключить интерком</button>
+          <span class="badge" id="icBadge">0x0105 00 — так делает приложение</span>
+        </div>
+      </div>
+
+      <dl class="tiles">
+        <div class="tile"><dt>Заряд</dt><dd id="st-batt">&mdash;</dd></div>
+        <div class="tile"><dt>Зарядка</dt><dd id="st-chg">&mdash;</dd></div>
+        <div class="tile"><dt>Занята</dt><dd id="st-dev">&mdash;</dd></div>
+        <div class="tile"><dt>Сигнал</dt><dd id="st-rssi">&mdash;</dd></div>
+        <div class="tile"><dt>FM-радио</dt><dd id="st-fm">&mdash;</dd></div>
+        <div class="tile"><dt>Последнее действие</dt><dd id="st-btn">&mdash;</dd><ul class="actions" id="btnFeed"></ul></div>
+      </dl>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>Настройки</h2>
+      <p>После каждой записи страница перечитывает значение: ответ SUCCESS у FX7 не гарантирует, что настройка применилась.</p>
+    </div>
+    <div class="settings" id="settings">
+      <div class="card set" id="musicCard">
+        <div class="set-head"><span class="set-name">Музыка</span><span class="chip">из приложения</span></div>
+        <div class="seg" role="group" aria-label="Управление музыкой">
+          <button id="avPrev" data-av="4c" aria-label="Предыдущий трек">&#9198;</button>
+          <button id="avPlay" data-av="44" aria-label="Воспроизведение">&#9654;</button>
+          <button id="avPause" data-av="46" aria-label="Пауза">&#10073;&#10073;</button>
+          <button id="avNext" data-av="4b" aria-label="Следующий трек">&#9197;</button>
+        </div>
+        <div class="set-foot"><span class="badge" id="avBadge">&mdash;</span><span class="mono">0x021F</span></div>
+        <p class="hint">Коды AVRCP: 44 — воспроизведение, 4B — следующий, 4C — предыдущий (их шлёт приложение). Пауза 46 — по стандарту AVRCP, приложение её не слало.</p>
+      </div>
+
+      <div class="card set" id="fmCard">
+        <div class="set-head"><span class="set-name">FM-радио</span><span class="chip ok">проверено</span></div>
+        <div class="seg" role="group" aria-label="Питание радио">
+          <button id="fmOn" aria-pressed="false">Вкл</button>
+          <button id="fmOff" aria-pressed="false">Выкл</button>
+        </div>
+        <div class="field">
+          <label for="fmVol">Громкость радио</label>
+          <div class="slider-row">
+            <input type="range" id="fmVol" min="0" max="15" value="7">
+            <span class="vol-val" id="fmVol-val">&mdash;</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="fmFreq">Частота, МГц</label>
+          <div class="freq-row">
+            <button id="fmDown" aria-label="Ниже на 0.05 МГц">&minus;</button>
+            <input type="number" id="fmFreq" min="76" max="108" step="0.05" value="88.00">
+            <button id="fmUp" aria-label="Выше на 0.05 МГц">+</button>
+            <button id="fmTune">Настроить</button>
+          </div>
+        </div>
+        <div class="set-foot"><span class="badge" id="fmBadge">&mdash;</span><span class="mono">0x0208</span></div>
+        <p class="hint">Громкость принимается только при включённом радио. Сразу после включения или выключения гарнитура иногда сообщает громкость 15 вместо настоящей — такое значение помечено вопросом.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <details class="eng" id="engDetails">
+      <summary><h2 class="sec-head" style="margin:0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em">Инженерный режим</h2><span class="hint" style="margin:0">журнал пакетов, слепок значений, произвольные команды</span></summary>
+      <div class="eng-grid">
+        <div class="col">
+          <div class="card">
+            <div class="log-head">
+              <h3>Пакеты</h3>
+              <span class="spacer"></span>
+              <button class="ghost" id="btnCopy">Скопировать лог</button>
+              <button class="ghost" id="btnClear">Очистить</button>
+            </div>
+            <div class="log" id="log"></div>
+          </div>
+          <div class="card">
+            <div class="log-head">
+              <h3>Слепок читаемых значений</h3>
+              <span class="spacer"></span>
+              <button id="btnSnap" disabled>Снять слепок</button>
+            </div>
+            <div class="snap-wrap"><table class="snap" id="snap"><tbody><tr><td colspan="3">Изменившиеся с прошлого слепка значения подсвечиваются.</td></tr></tbody></table></div>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <h3>Подключение</h3>
+            <div class="field">
+              <label for="deviceAlias">Имя этой гарнитуры</label>
+              <input type="text" id="deviceAlias" placeholder="подключитесь, чтобы назвать" disabled spellcheck="false">
+            </div>
+            <p class="hint"><label><input type="checkbox" id="allDevices"> показывать все устройства в списке</label></p>
+            <div class="btn-grid one" style="margin-top:8px">
+              <button id="btnExplore" disabled>Просканировать сервисы GATT</button>
+              <button id="btnNotifState" disabled>Проверить подписки 0x4081</button>
+              <button id="btnResub" disabled>Перечитать состояние (переподписка)</button>
+            </div>
+            <p class="hint">Все FX7 называются в эфире одинаково, поэтому имя хранится в этом браузере. Реклама плотная только первые ~30&nbsp;с после включения: подключайтесь сразу после него.</p>
+          </div>
+
+          <div class="card">
+            <h3>Интерком: команды без эффекта</h3>
+            <div class="btn-grid">
+              <button data-ic="0105:20">Режим Bluetooth</button>
+              <button data-ic="0105:28">Режим Mesh</button>
+              <button data-ic="0105:00">Выключить</button>
+              <button data-ic="0105:10">Отмена пары</button>
+              <button data-ic="0258:21">Поиск</button>
+              <button data-ic="0258:22">Сопряжение</button>
+            </div>
+            <p class="hint">Выключение (<span class="mono">0x0105 00</span>) и микрофон (<span class="mono">0x0258 04/14</span>) работают и вынесены на карточку интеркома. Остальные на FX7 отвечают SUCCESS, но состояние не меняют; включать интерком приложение тоже не умеет. После каждой страница переподписывается на события 13 и 20, чтобы увидеть, изменилось ли что-то.</p>
+          </div>
+
+          <div class="card">
+            <h3>Произвольный пакет</h3>
+            <div class="raw-row">
+              <div class="field"><label for="rawCmd">команда</label><input type="text" id="rawCmd" value="0300" spellcheck="false"></div>
+              <div class="field"><label for="rawPayload">payload hex</label><input type="text" id="rawPayload" placeholder="05 0a" spellcheck="false"></div>
+              <button id="btnRaw" disabled>Отправить</button>
+            </div>
+            <p class="hint">Кадр: <span class="mono">00 0A</span> + команда + payload. Сброс <span class="mono">0x0202</span>, очистка пар <span class="mono">0x0203</span>, DFU <span class="mono">0x0231</span>, <span class="mono">0x064x</span> и сеттеры таблиц <span class="mono">0x0109–0x010B</span> лучше не трогать.</p>
+          </div>
+        </div>
+      </div>
+    </details>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var GAIA = {
+    service: "00001100-d102-11e1-9b23-00025b00a5a5",
+    command: "00001101-d102-11e1-9b23-00025b00a5a5",
+    response: "00001102-d102-11e1-9b23-00025b00a5a5"
+  };
+  var EXTRA_SERVICES = [GAIA.service, 0x1800, 0x1801, 0x180a, 0x180f, 0xfe2c];
+  // GAIA в рекламе не объявляется — только имя «FODSPORTS FX7» и сервис 0x180F.
+  var DEVICE_FILTERS = [{ namePrefix: "FODSPORTS" }, { namePrefix: "Fodsports" }, { services: [GAIA.service] }];
+
+  // Подписка на 7 отбивается INVALID_PARAMETER, но событие приходит само.
+  var EVENTS = [8, 9, 11, 13, 14, 20];
+  var RSSI_POLL_MS = 15000, BATT_POLL_MS = 60000;
+
+  var STATUS = {
+    0: "SUCCESS", 1: "COMMAND_NOT_SUPPORTED", 2: "NOT_AUTHENTICATED", 3: "INSUFFICIENT_RESOURCES",
+    4: "AUTHENTICATING", 5: "INVALID_PARAMETER", 6: "INCORRECT_STATE", 7: "IN_PROGRESS"
+  };
+  var CMD_NAMES = {
+    0x0300: "GET_API_VERSION", 0x0301: "GET_RSSI", 0x0302: "GET_CURRENT_BATTERY_LEVEL", 0x0303: "GET_MODULE_ID",
+    0x0304: "GET_APPLICATION_VERSION", 0x0183: "GET_VOLUMES", 0x01a2: "GET_VOICE_RECOGNITION_PHRASE",
+    0x0122: "SET_VOICE_RECOGNITION_PHRASE", 0x0285: "GET_VOLUME_ORIENTATION", 0x0205: "SET_VOLUME_ORIENTATION",
+    0x028a: "GET_VOICE_PROMPT_CONTROL", 0x020a: "SET_VOICE_PROMPT_CONTROL",
+    0x028e: "GET_PROMPT_TONE_VOLUME", 0x028f: "SET_PROMPT_TONE_VOLUME",
+    0x0292: "GET_AUDIO_PROMPT_LANGUAGE", 0x0212: "SET_AUDIO_PROMPT_LANGUAGE",
+    0x0294: "GET_EQ_CONTROL", 0x0214: "SET_EQ_CONTROL", 0x0295: "GET_BASS_BOOST_CONTROL", 0x0215: "SET_BASS_BOOST_CONTROL",
+    0x02a0: "GET_USER_EQ_CONTROL", 0x0220: "SET_USER_EQ_CONTROL",
+    0x0105: "INTERCOM_SET_MODE", 0x0258: "INTERCOM_CONTROL", 0x0208: "FM_CONTROL",
+    0x030a: "GET_PEER_ADDRESS", 0x021f: "AV_REMOTE_CONTROL", 0x0286: "GET_VOICE_ENV_CONTROL",
+    0x0230: "START_VOICE_CONTROL", 0x021c: "GET_USER_EQ_ENABLED", 0x022e: "SET_0x022E (шлёт приложение при подключении)",
+    0x021d: "ENTER_BT_PAIRING_MODE", 0x029d: "CANCEL_BT_PAIRING_MODE", 0x0203: "CLEAR_PAIRING",
+    0x4001: "REGISTER_NOTIFICATION", 0x4002: "CANCEL_NOTIFICATION", 0x4003: "EVENT_NOTIFICATION", 0x4081: "GET_NOTIFICATION"
+  };
+  var PRODUCTS = { 257: "M1S Pro", 264: "Syner Echo", 513: "FX8 Pro", 517: "FX7", 518: "FX-S", 769: "SHX8", 770: "FX60C", 771: "FX8 Air", 1025: "T5", 1026: "T6" };
+
+  var DEVICE_STATE = {
+    0: "неизвестно", 1: "ничем", 2: "музыка", 3: "общая музыка",
+    32: "радио", 33: "поиск станции ↑", 34: "поиск станции ↓",
+    64: "разговор", 65: "поиск интеркома", 66: "сопряжение интеркома",
+    80: "настройка громкости", 81: "статус"
+  };
+  // Тип из события 20 — не IntercomMode из SDK.
+  var IC_TYPE = { 0: "на двоих (two rider)", 1: "закрытый канал", 2: "открытый mesh" };
+  var BUTTONS = {
+    // Событие 11 сообщает о действии прошивки — от кнопок и от команд GAIA одинаково.
+    0x74: "питание нажата", 0x75: "питание отпущена", 0x7c: "питание ×1",
+    0x0c: "питание ×3 — микрофон", 0x7a: "трек вперёд", 0x7b: "трек назад", 0x18: "нажатие колёсика",
+    0x0d: "громкость +", 0x0e: "громкость −", 0x03: "вход в сопряжение", 0xfe: "выход из сопряжения",
+    0x2b: "ждёт сопряжения", 0x04: "голосовой помощник", 0x45: "пауза музыки",
+    0x78: "радио включено", 0x79: "радио выключено",
+    0x9e: "усиление частот вкл", 0x9f: "усиление частот выкл", 0x35: "бас-буст вкл", 0x36: "бас-буст выкл",
+    0x55: "после включения радио? (0x55)"
+  };
+  var LANGS = ["English", "日本語", "Русский", "Français", "Deutsch", "Italiano", "Português", "Español"];
+  // Проверено на слух по голосовой подсказке: 0 — низкие, 1 — средние, 2 — высокие; 3–5 ничего не делают.
+  var EQ = ["Усиление низких", "Усиление средних", "Усиление высоких"];
+
+  var SETTINGS = [
+    { key: "promptVol", name: "Громкость подсказок", kind: "range", max: 15, get: 0x028e, set: 0x028f, verified: true,
+      hint: "Шкала 0–15. В приложении 12 показано как 80 %." },
+    { key: "prompts", name: "Голосовые подсказки", kind: "bool", get: 0x028a, set: 0x020a },
+    { key: "lang", name: "Язык подсказок", kind: "select", options: LANGS, get: 0x0292, set: 0x0212, verified: true,
+      hint: "Код равен позиции языка в списке приложения." },
+    { key: "eqOn", name: "Усиление частот", kind: "bool", get: 0x02a0, set: 0x0220, verified: true,
+      hint: "Выключение меняет звук, но голосом не объявляется. Выбор профиля ниже включает усиление обратно." },
+    { key: "eq", name: "Звуковой профиль", kind: "select", options: EQ, get: 0x0294, set: 0x0214, pre: [[0x0220, [1]]], verified: true,
+      hint: "Гарнитура объявляет выбранное голосом. Коды 3–5 ответ принимают, но звук не меняют." },
+    { key: "bass", name: "Бас-буст", kind: "bool", get: 0x0295, set: 0x0215, verified: true,
+      hint: "Прошивка подтверждает запись событием 11 (0x35 / 0x36) и перечитыванием. Меняет ли это звук, не проверено." },
+    { key: "autoAnswer", name: "Автоответ на звонок", kind: "bool", get: 0x01a2, set: 0x0122,
+      hint: "В приложении — «Функция автоматического ответа на звонок». В SDK команда названа VOICE_RECOGNITION_PHRASE." },
+    { key: "orient", name: "Крепление гарнитуры", kind: "bool", labels: ["Слева", "Справа"], get: 0x0285, set: 0x0205, verified: true,
+      hint: "Разворачивает направление колёсика громкости под сторону шлема. С завода стоит «слева» (0)." }
+  ];
+  var SNAPSHOT_CMDS = [0x0300, 0x0301, 0x0302, 0x0303, 0x0304, 0x0183, 0x01a2, 0x0282, 0x0284, 0x0285, 0x0286, 0x0287,
+                       0x028a, 0x028e, 0x0292, 0x0294, 0x0295, 0x0296, 0x02a0, 0x02ae];
+
+  function $(id) { return document.getElementById(id); }
+  function hex(b) { var o = []; for (var i = 0; i < b.length; i++) { o.push((b[i] < 16 ? "0" : "") + b[i].toString(16)); } return o.join(" "); }
+  function h2(n) { return "0x" + (n < 16 ? "0" : "") + n.toString(16); }
+  function h4(n) { return "0x" + ("000" + n.toString(16)).slice(-4); }
+  function mac(b) { return hex(b).toUpperCase().split(" ").join(":"); }
+  function clock() {
+    var d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map(function (v) { return (v < 10 ? "0" : "") + v; }).join(":");
+  }
+  function errText(e) { return e && e.message ? e.message : String(e); }
+
+  // ---------- состояние ----------
+  var device = null, cmdChar = null, respChar = null, battChar = null;
+  var gaiaOk = false, battFromService = false, firstWrite = true;
+  var registered = {};
+  var timers = [];
+  var bridge = { on: false };
+  var peers = {};
+  var fm = { on: null, vol: null, freq: null };
+  var fmPending = null;
+
+  var aliases = {};
+  try { aliases = JSON.parse(localStorage.getItem("fx7-aliases") || "{}"); } catch (e) { aliases = {}; }
+  function saveAliases() { try { localStorage.setItem("fx7-aliases", JSON.stringify(aliases)); } catch (e) {} }
+  function aliasFor(dev) { return dev ? (aliases[dev.id] || dev.name || "без имени") : "без имени"; }
+
+  // ---------- журнал ----------
+  var logEl = $("log");
+  function log(kind, arrow, text, bytes) {
+    var row = document.createElement("div");
+    row.className = "row " + kind;
+    var t = document.createElement("span"); t.className = "t"; t.textContent = clock();
+    var d = document.createElement("span"); d.className = "d"; d.textContent = arrow;
+    var m = document.createElement("span"); m.className = "m";
+    var txt = document.createElement("span"); txt.className = "txt"; txt.textContent = text;
+    m.appendChild(txt);
+    if (bytes) { var hx = document.createElement("span"); hx.className = "hex"; hx.textContent = hex(bytes); m.appendChild(hx); }
+    row.appendChild(t); row.appendChild(d); row.appendChild(m);
+    logEl.appendChild(row);
+    logEl.scrollTop = logEl.scrollHeight;
+    while (logEl.children.length > 600) { logEl.removeChild(logEl.firstChild); }
+    if (bridge.on) {
+      try {
+        fetch("/log", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ time: clock(), kind: kind, dir: arrow, text: text, hex: bytes ? hex(bytes) : null }) }).catch(function () {});
+      } catch (e) {}
+    }
+  }
+
+  function setPill(id, textId, state, text) { $(id).setAttribute("data-s", state); $(textId).textContent = text; }
+  function setStatus(state, text) { setPill("status", "statusText", state, text); }
+  function setGaia(state, text) { setPill("gaiaPill", "gaiaText", state, "GAIA " + text); }
+
+  function banner(kind, title, html) {
+    var b = $("banner");
+    if (!kind) { b.hidden = true; b.innerHTML = ""; return; }
+    b.innerHTML = "<strong></strong>" + html;
+    b.firstChild.textContent = title;
+    b.hidden = false;
+  }
+
+  function tile(id, value, sub) {
+    var el = $(id);
+    el.textContent = value;
+    el.className = "live";
+    if (sub) { var s = document.createElement("small"); s.textContent = sub; el.appendChild(s); }
+  }
+
+  // ---------- очередь GATT и запросы ----------
+  // Chrome отбивает параллельные операции GATT, поэтому всё идёт строго по одной.
+  var gq = Promise.resolve();
+  function gatt(fn) { var next = gq.then(fn, fn); gq = next.catch(function () {}); return next; }
+
+  var waiters = [];
+  function dropWaiter(w) { var i = waiters.indexOf(w); if (i >= 0) { waiters.splice(i, 1); } clearTimeout(w.timer); }
+
+  // Ответ ищется по номеру команды; o.ackAlso — для команд, на которые прошивка отвечает чужим номером.
+  function request(cmd, payload, o) {
+    o = o || {};
+    payload = payload || [];
+    return gatt(function () {
+      if (!cmdChar) { return { error: "нет подключения" }; }
+      var frame = new Uint8Array(4 + payload.length);
+      frame[0] = 0x00; frame[1] = 0x0a; frame[2] = (cmd >> 8) & 0xff; frame[3] = cmd & 0xff;
+      frame.set(payload, 4);
+      var w = { acks: [cmd].concat(o.ackAlso || []), quiet: !!o.quiet };
+      var answered = new Promise(function (res) { w.res = res; });
+      waiters.push(w);
+      if (!o.quiet) { log("out", "→", (o.label || CMD_NAMES[cmd] || h4(cmd)) + " " + h4(cmd), frame); }
+      var write = cmdChar.writeValueWithResponse ? cmdChar.writeValueWithResponse(frame) : cmdChar.writeValue(frame);
+      return write.then(function () {
+        // Первая запись после коннекта подтверждается до ~6 с.
+        var wait = o.timeout || (firstWrite ? 9000 : 3000);
+        firstWrite = false;
+        w.timer = setTimeout(function () { dropWaiter(w); w.res({ timeout: true }); }, wait);
+        return answered;
+      }, function (e) {
+        dropWaiter(w);
+        log("bad", "!", "запись не удалась (" + (CMD_NAMES[cmd] || h4(cmd)) + "): " + errText(e), frame);
+        onWriteError(e);
+        return { error: errText(e) };
+      });
+    });
+  }
+  function ok(r) { return r && r.status === 0; }
+  function why(r) {
+    if (!r) { return "нет ответа"; }
+    if (r.error) { return "запись не прошла"; }
+    if (r.timeout) { return "гарнитура не ответила"; }
+    return STATUS[r.status] || ("статус " + r.status);
+  }
+
+  function onWriteError(e) {
+    if (!gaiaOk && cmdChar) {
+      setGaia("err", "нет пары");
+      banner("warn", "Гарнитура не спарена с этим компьютером",
+        "Канал команд требует шифрованного соединения, а его ключи берутся из классического сопряжения. " +
+        "Спарьте FX7 в системных настройках Bluetooth или командой <code>blueutil --pair 10-90-41-02-a5-41</code> " +
+        "(адрес свой) и подключитесь снова. Заряд и без этого читается через Battery Service.");
+    }
+  }
+
+  // ---------- разбор ответов ----------
+  var RESP = {};
+  RESP[0x0300] = function (b) {
+    if (b.length < 3) { return; }
+    var pid = (b[1] << 8) | b[2];
+    info.model = PRODUCTS[pid] || ("product " + pid);
+    info.api = b[1] + "." + b[2];
+    renderInfo();
+  };
+  RESP[0x0304] = function (b) {
+    // Раскладка предположительная: [4..5] product, [6] ревизия железа, [8..10] прошивка (приложение пишет v1.4.0, hw v3.0).
+    if (b.length >= 11) { info.hw = b[6] + ".0"; info.fw = b[8] + "." + b[9] + "." + b[10]; renderInfo(); }
+  };
+  // Индекс 0 — классический адрес гарнитуры, 1 — её адрес в интеркоме (второй байт плавает).
+  RESP[0x030a] = function (b) {
+    if (b.length < 7) { return; }
+    var a = b.slice(1, 7);
+    if (b[0] === 0) { info.classic = mac(a); }
+    if (b[0] === 1) { info.intercom = mac(a); info.owner = peerNames[peerKey(a)] || null; }
+    renderInfo();
+  };
+  RESP[0x0301] = function (b) {
+    if (!b.length) { return; }
+    var dbm = b[0] > 127 ? b[0] - 256 : b[0];
+    tile("st-rssi", dbm + " dBm", dbm > -60 ? "сильный" : dbm > -75 ? "средний" : "слабый");
+  };
+  RESP[0x0302] = function (b) {
+    if (b.length === 1 && !battFromService) { tile("st-batt", b[0] + " %", "GAIA 0x0302"); }
+  };
+  SETTINGS.forEach(function (s) {
+    RESP[s.get] = function (b) { if (b.length) { s.cur = b[0]; renderSetting(s); } };
+  });
+
+  var info = {};
+  function renderInfo() {
+    var parts = [(info.model || "FX7") + (info.owner ? " — " + info.owner : "")];
+    if (info.classic) { parts.push(info.classic); }
+    if (info.hw) { parts.push("железо v" + info.hw); }
+    if (info.fw) { parts.push("прошивка v" + info.fw); }
+    if (info.api) { parts.push("API " + info.api); }
+    $("devInfo").textContent = parts.join(" · ");
+  }
+
+  function describeResponse(cmd, payload) {
+    var st = payload.length ? payload[0] : -1;
+    var body = payload.slice(1);
+    var s = "ответ " + (CMD_NAMES[cmd] || h4(cmd)) + " " + h4(cmd) + " — " + (STATUS[st] || "статус " + st);
+    return body.length && st === 0 ? s + ": " + hex(body) : s;
+  }
+
+  // ---------- события ----------
+  function peerKey(b) { return hex([b[0]].concat(b.slice(2))); } // при отключении адрес отличается во втором байте
+
+  // Адреса гарнитур в интеркоме — свои, не BLE и не классические (profiles/*.json).
+  var KNOWN_PEERS = { "10:91:B6:70:01:44": "Антон", "1C:58:B7:20:4C:03": "Вика", "1C:07:B7:20:11:ED": "запасная" };
+  var peerNames = {};
+  Object.keys(KNOWN_PEERS).forEach(function (m) {
+    peerNames[peerKey(m.split(":").map(function (x) { return parseInt(x, 16); }))] = KNOWN_PEERS[m];
+  });
+
+  function renderPeers(type) {
+    var box = $("peers");
+    var keys = Object.keys(peers);
+    if (!keys.length && type !== 0) { box.hidden = true; return; }
+    box.innerHTML = "";
+    var t = document.createElement("div"); t.className = "peers-title";
+    t.textContent = "Собеседники в этой сессии";
+    box.appendChild(t);
+    if (type === 0) {
+      var n = document.createElement("div"); n.className = "peer";
+      n.textContent = "в режиме на двоих адреса собеседников не приходят";
+      box.appendChild(n);
+    }
+    keys.forEach(function (k) {
+      var p = peers[k];
+      var row = document.createElement("div"); row.className = "peer" + (p.on ? " on" : "");
+      var a = document.createElement("span"); a.textContent = (peerNames[k] ? peerNames[k] + " · " : "") + p.addr;
+      var s = document.createElement("span"); s.textContent = (p.on ? "на связи с " : "ушёл в ") + p.at;
+      row.appendChild(a); row.appendChild(s);
+      box.appendChild(row);
+    });
+    box.hidden = false;
+  }
+
+  var icType = null;
+  function onIntercomStatus(status, type, people) {
+    icType = type;
+    var st = $("icState");
+    if (status === 0) { st.textContent = "Выключен"; st.setAttribute("data-s", "off"); peers = {}; }
+    else if (status === 1) { st.textContent = "Соединяется"; st.setAttribute("data-s", "busy"); }
+    else if (status === 2) { st.textContent = "Включён"; st.setAttribute("data-s", "on"); }
+    else { st.textContent = "Статус " + status; st.setAttribute("data-s", "busy"); }
+    // При выключенном интеркоме байт типа всегда 0x02, что бы ни было включено до этого.
+    $("icType").textContent = status === 0 ? "режим станет известен после включения" : (IC_TYPE[type] || "тип " + h2(type));
+    $("icCount").textContent = String(people);
+    // Счётчик включает саму гарнитуру; в mesh в одиночку это 1, в two rider без партнёра — 0.
+    $("icPeople").textContent = people === 0 ? "разговора нет" : people === 1 ? "только вы" : "вы и ещё " + (people - 1);
+    renderPeers(type);
+  }
+
+  function setIcVolume(v) {
+    var cells = $("icMeter").children;
+    for (var i = 0; i < cells.length; i++) { cells[i].className = i <= v ? "lit" : ""; }
+    $("icVolText").textContent = v + " / 15";
+  }
+
+  function onFmEvent(on, vol, freq) {
+    var toggled = fm.on !== null && on !== fm.on;
+    fm.on = on; fm.freq = freq;
+    // На переключении питания громкость иногда приходит как 15 вместо настоящей — показываем, но с оговоркой.
+    fm.vol = vol;
+    setRange("fmVol", vol);
+    if (toggled && vol === 15) { $("fmVol-val").textContent = "15? уточняется"; }
+    $("fmOn").setAttribute("aria-pressed", String(on));
+    $("fmOff").setAttribute("aria-pressed", String(!on));
+    $("fmVol").disabled = !on || !gaiaOk;
+    if (document.activeElement !== $("fmFreq")) { $("fmFreq").value = (freq / 100).toFixed(2); }
+    tile("st-fm", on ? (freq / 100).toFixed(2) + " МГц" : "выкл", on ? "громкость " + vol : (freq / 100).toFixed(2) + " МГц, громкость " + vol);
+    if (fmPending && fmPending.check(fm)) {
+      clearTimeout(fmPending.timer);
+      badge("fmBadge", "on", fmPending.done);
+      fmPending = null;
+    }
+  }
+
+  var btnFeed = [];
+  function onButton(code) {
+    var name = BUTTONS[code] || "код " + h2(code);
+    // Нажатие/отпускание питания — шум перед жестом; в плитку выносим итог.
+    // На паузу событие 14 не приходит, поэтому плитку «Занята» обновляем сами.
+    if (code === 0x45) { tile("st-dev", "пауза", "по кнопке; гарнитура об этом молчит"); }
+    if (code !== 0x74 && code !== 0x75) {
+      tile("st-btn", name);
+      btnFeed.unshift(clock() + " " + name);
+      btnFeed = btnFeed.slice(0, 4);
+      var ul = $("btnFeed"); ul.innerHTML = "";
+      btnFeed.slice(1).forEach(function (t) { var li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    }
+    return name;
+  }
+
+  function handleEvent(ev, d) {
+    $("monNote").hidden = true;
+    if (ev === 20 && d.length >= 3) {
+      onIntercomStatus(d[0], d[1], d[2]);
+      return "событие 20: статус " + d[0] + ", " + (IC_TYPE[d[1]] || h2(d[1])) + ", участников " + d[2];
+    }
+    if (ev === 13 && d.length === 1) {
+      if (d[0] === 0x20 || d[0] === 0x28) { return "событие 13: режим " + h2(d[0]); }
+      setIcVolume(d[0]);   // 0x0F — громкость 15, а не STOPPED, как считает SDK
+      return "событие 13: громкость интеркома " + d[0];
+    }
+    if (ev === 13 && d.length >= 7) {
+      var addr = mac(d.slice(1, 7));
+      var on = d[0] === 0;
+      peers[peerKey(d.slice(1, 7))] = { addr: addr, on: on, at: clock() };
+      renderPeers(icType);
+      var who = peerNames[peerKey(d.slice(1, 7))];
+      return "событие 13: " + (on ? "подключился " : "отключился ") + (who ? who + " " : "") + addr;
+    }
+    if (ev === 14 && d.length >= 1) {
+      if (d[0] === 0x50 && d.length >= 7) {
+        setIcVolume(d[6]);
+        return "событие 14 VOLUME_SETTING: телефон1 " + d[1] + ", телефон2 " + d[2] + ", навигатор " + d[3] +
+               ", гарнитура " + d[4] + ", подсказки " + d[5] + ", интерком " + d[6];
+      }
+      var nm = DEVICE_STATE[d[0]] || h2(d[0]);
+      tile("st-dev", nm, d[0] === 32 ? "остаётся и после выключения FM" : null);
+      return "событие 14: " + nm + (d.length > 1 ? " (" + hex(d.slice(1)) + ")" : "");
+    }
+    if (ev === 9 && d.length >= 1) {
+      tile("st-chg", d[0] ? "подключена" : "нет", d[0] ? "код " + d[0] : null);
+      return "событие 9: зарядка " + (d[0] ? "подключена (" + d[0] + ")" : "не подключена");
+    }
+    if (ev === 7 && d.length >= 4) {
+      var f = (d[2] << 8) | d[3];
+      onFmEvent(d[0] === 1, d[1], f);
+      return "событие 7: FM " + (d[0] === 1 ? "вкл" : "выкл") + ", громкость " + d[1] + ", " + (f / 100).toFixed(2) + " МГц";
+    }
+    if (ev === 11 && d.length >= 2) { return "событие 11: " + onButton(d[1]); }
+    if (ev === 8) { return "событие 8 BATTERY_CHARGED" + (d.length ? ": " + hex(d) : ""); }
+    return "событие " + ev + (d.length ? ": " + hex(d) : "");
+  }
+
+  function onPacket(event) {
+    var dv = event.target.value;
+    var bytes = new Uint8Array(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength));
+    if (bytes.length < 4) { log("bad", "←", "короткий кадр", bytes); return; }
+    var raw = (bytes[2] << 8) | bytes[3];
+    var cmd = raw & 0x7fff;
+    var payload = Array.prototype.slice.call(bytes, 4);
+    if (cmd === 0x4003) {
+      log("in", "←", handleEvent(payload[0], payload.slice(1)), bytes);
+      return;
+    }
+    if (raw & 0x8000) {
+      var st = payload.length ? payload[0] : -1, body = payload.slice(1);
+      if (st === 0 && RESP[cmd]) { RESP[cmd](body); }
+      var quiet = false;
+      for (var i = 0; i < waiters.length; i++) {
+        if (waiters[i].acks.indexOf(cmd) >= 0) {
+          var w = waiters[i]; quiet = w.quiet; dropWaiter(w);
+          w.res({ status: st, body: body, cmd: cmd });
+          break;
+        }
+      }
+      if (!quiet) { log("in", "←", describeResponse(cmd, payload), bytes); }
+      return;
+    }
+    log("in", "←", "команда от устройства " + h4(cmd) + (payload.length ? ": " + hex(payload) : ""), bytes);
+  }
+
+  // ---------- настройки ----------
+  function badge(id, state, text) { var b = $(id); b.setAttribute("data-s", state); b.textContent = text; }
+
+  function setRange(id, v) {
+    var el = $(id);
+    if (v < 0 || v > 15) { return; }
+    el.value = v;
+    $(id + "-val").textContent = v + " / 15 · " + Math.round(v / 15 * 100) + " %";
+  }
+
+  function buildSettings() {
+    var host = $("settings");
+    SETTINGS.forEach(function (s) {
+      var card = document.createElement("div");
+      card.className = "card set";
+      var head = document.createElement("div"); head.className = "set-head";
+      var nm = document.createElement("span"); nm.className = "set-name"; nm.textContent = s.name;
+      var chip = document.createElement("span"); chip.className = "chip" + (s.verified ? " ok" : "");
+      chip.textContent = s.verified ? "проверено" : "не проверено";
+      head.appendChild(nm); head.appendChild(chip);
+      card.appendChild(head);
+
+      var ctl;
+      if (s.kind === "range") {
+        ctl = document.createElement("div"); ctl.className = "slider-row";
+        var r = document.createElement("input"); r.type = "range"; r.min = 0; r.max = s.max; r.id = "set-" + s.key;
+        r.setAttribute("aria-label", s.name);
+        var v = document.createElement("span"); v.className = "vol-val"; v.id = "set-" + s.key + "-val"; v.textContent = "—";
+        r.addEventListener("input", function () { setRange(r.id, parseInt(r.value, 10)); });
+        r.addEventListener("change", function () { apply(s, parseInt(r.value, 10)); });
+        ctl.appendChild(r); ctl.appendChild(v);
+        s.controls = [r];
+      } else if (s.kind === "bool") {
+        ctl = document.createElement("div"); ctl.className = "seg"; ctl.setAttribute("role", "group"); ctl.setAttribute("aria-label", s.name);
+        var labels = s.labels || ["Выкл", "Вкл"];
+        s.controls = [0, 1].map(function (val) {
+          var b = document.createElement("button"); b.textContent = labels[val]; b.id = "set-" + s.key + "-" + val;
+          b.setAttribute("aria-pressed", "false");
+          b.addEventListener("click", function () { apply(s, val); });
+          ctl.appendChild(b);
+          return b;
+        });
+      } else {
+        ctl = document.createElement("select"); ctl.id = "set-" + s.key; ctl.setAttribute("aria-label", s.name);
+        s.options.forEach(function (o, i) { var op = document.createElement("option"); op.value = i; op.textContent = o; ctl.appendChild(op); });
+        ctl.addEventListener("change", function () { apply(s, parseInt(ctl.value, 10)); });
+        s.controls = [ctl];
+      }
+      card.appendChild(ctl);
+
+      var foot = document.createElement("div"); foot.className = "set-foot";
+      var bd = document.createElement("span"); bd.className = "badge"; bd.id = "badge-" + s.key; bd.textContent = "—";
+      var codes = document.createElement("span"); codes.className = "mono"; codes.textContent = h4(s.set) + " / " + h4(s.get);
+      foot.appendChild(bd); foot.appendChild(codes);
+      card.appendChild(foot);
+      if (s.hint) { var p = document.createElement("p"); p.className = "hint"; p.textContent = s.hint; card.appendChild(p); }
+      host.appendChild(card);
+    });
+  }
+
+  function renderSetting(s) {
+    var v = s.cur;
+    if (s.kind === "range") { setRange("set-" + s.key, v); }
+    else if (s.kind === "bool") { s.controls.forEach(function (b, i) { b.setAttribute("aria-pressed", String(v === i)); }); }
+    else {
+      var sel = s.controls[0];
+      if (v >= s.options.length && !sel.querySelector('option[value="' + v + '"]')) {
+        var op = document.createElement("option"); op.value = v; op.textContent = "код " + v; sel.appendChild(op);
+      }
+      sel.value = v;
+    }
+    if (!s.busy) { badge("badge-" + s.key, "", "на гарнитуре: " + valueText(s, v)); }
+  }
+  function valueText(s, v) {
+    if (s.kind === "bool") { return (s.labels || ["выкл", "вкл"])[v] || String(v); }
+    if (s.kind === "select") { return s.options[v] || "код " + v; }
+    return String(v);
+  }
+  function setControlsBusy(s, busy) { s.busy = busy; s.controls.forEach(function (c) { c.disabled = busy || !gaiaOk; }); }
+
+  function apply(s, value) {
+    setControlsBusy(s, true);
+    badge("badge-" + s.key, "busy", "записываю…");
+    var chain = Promise.resolve(true);
+    (s.pre || []).forEach(function (p) {
+      chain = chain.then(function (go) { return go && request(p[0], p[1]).then(ok); });
+    });
+    chain.then(function (go) {
+      if (!go) { return { failed: "подготовительная команда не прошла" }; }
+      return request(s.set, [value]).then(function (r) {
+        if (!ok(r)) { return { failed: "не записалось: " + why(r) }; }
+        return request(s.get, []).then(function (r2) { return ok(r2) ? { read: r2.body[0] } : { failed: "записано, но перечитать не вышло: " + why(r2) }; });
+      });
+    }).then(function (res) {
+      setControlsBusy(s, false);
+      if (res.failed) { badge("badge-" + s.key, "err", res.failed); if (s.cur !== undefined) { renderSettingSilently(s); } return; }
+      if (res.read === value) { badge("badge-" + s.key, "on", "применилось: " + valueText(s, value)); }
+      else { badge("badge-" + s.key, "err", "ответ SUCCESS, но осталось " + valueText(s, res.read)); }
+    });
+  }
+  function renderSettingSilently(s) { var b = s.busy; s.busy = true; renderSetting(s); s.busy = b; }
+
+  // ---------- FM ----------
+  function fmExpect(text, done, check, ms) {
+    if (fmPending) { clearTimeout(fmPending.timer); }
+    badge("fmBadge", "busy", text);
+    fmPending = { done: done, check: check };
+    fmPending.timer = setTimeout(function () {
+      badge("fmBadge", "err", "гарнитура приняла команду, но событие 7 не подтвердило");
+      fmPending = null;
+    }, ms || 4000);
+  }
+  function fmPower(on) {
+    request(0x0208, [on ? 0x20 : 0x10], { label: on ? "FM ON" : "FM OFF" }).then(function (r) {
+      if (!ok(r)) { badge("fmBadge", "err", "не записалось: " + why(r)); return; }
+      fmExpect(on ? "включаю…" : "выключаю…", on ? "радио включено" : "радио выключено", function (s) { return s.on === on; });
+    });
+  }
+  function fmTune(mhz) {
+    var v = Math.round(mhz * 100);
+    if (isNaN(v) || v < 7600 || v > 10800) { badge("fmBadge", "err", "частота вне 76–108 МГц"); return; }
+    request(0x0208, [0x03, v >> 8, v & 0xff], { label: "FM SET_FREQ " + (v / 100).toFixed(2) }).then(function (r) {
+      if (!ok(r)) { badge("fmBadge", "err", "не записалось: " + why(r)); return; }
+      fmExpect("настраиваю…", "настроено на " + (v / 100).toFixed(2), function (s) { return s.freq === v; });
+    });
+  }
+
+  // ---------- подключение ----------
+  function setConnectedUi(on) {
+    var list = document.querySelectorAll("[data-ic], [data-av], [data-mic], #icOff, #btnRaw, #btnSnap, #btnNotifState, #btnResub, #fmOn, #fmOff, #fmVol, #fmFreq, #fmUp, #fmDown, #fmTune");
+    for (var i = 0; i < list.length; i++) { list[i].disabled = !(on && gaiaOk); }
+    if (fm.on === false) { $("fmVol").disabled = true; }
+    SETTINGS.forEach(function (s) { setControlsBusy(s, false); });
+    $("btnExplore").disabled = !on;
+    $("btnDisconnect").disabled = !on;
+  }
+
+  function startBattery(server) {
+    return server.getPrimaryService(0x180f).then(function (svc) { return svc.getCharacteristic(0x2a19); }).then(function (ch) {
+      battChar = ch;
+      return ch.readValue().then(function (dv) {
+        battFromService = true;
+        lastBatt = dv.getUint8(0);
+        tile("st-batt", dv.getUint8(0) + " %", "Battery Service");
+        log("in", "←", "Battery Service: " + dv.getUint8(0) + " %", null);
+        if (!ch.properties.notify) { return; }
+        ch.addEventListener("characteristicvaluechanged", onBatt);
+        return ch.startNotifications();
+      });
+    }).catch(function (e) { log("bad", "!", "Battery Service недоступен: " + errText(e), null); });
+  }
+  // Гарнитура шлёт заряд каждые 30 с, даже если он не изменился, — в лог пишем только изменения.
+  var lastBatt = null;
+  function onBatt(ev) {
+    var v = ev.target.value.getUint8(0);
+    tile("st-batt", v + " %", "Battery Service");
+    if (v !== lastBatt) { log("in", "←", "Battery Service: " + v + " %", null); }
+    lastBatt = v;
+  }
+
+  function subscribe() {
+    var chain = Promise.resolve();
+    EVENTS.forEach(function (ev) {
+      chain = chain.then(function () {
+        return request(0x4001, [ev], { label: "REGISTER_NOTIFICATION " + ev }).then(function (r) { if (ok(r)) { registered[ev] = true; } });
+      });
+    });
+    return chain;
+  }
+
+  function readSettings() {
+    var chain = Promise.resolve();
+    SETTINGS.forEach(function (s) { chain = chain.then(function () { return request(s.get, [], { quiet: true }); }); });
+    return chain;
+  }
+
+  function startGaia(server) {
+    setGaia("busy", "…");
+    return server.getPrimaryService(GAIA.service).then(function (svc) {
+      return Promise.all([svc.getCharacteristic(GAIA.command), svc.getCharacteristic(GAIA.response)]);
+    }).then(function (chars) {
+      respChar = chars[1];
+      respChar.addEventListener("characteristicvaluechanged", onPacket);
+      return respChar.startNotifications().then(function () { cmdChar = chars[0]; });
+    }).then(function () {
+      return request(0x0300, []);
+    }).then(function (r) {
+      if (!ok(r)) {
+        if (!r.error) { setGaia("err", why(r)); }
+        return;
+      }
+      gaiaOk = true;
+      setGaia("on", "работает");
+      banner(null);
+      setConnectedUi(true);
+      return request(0x0304, [])
+        .then(function () { return request(0x030a, [0], { quiet: true }); })
+        .then(function () { return request(0x030a, [1], { quiet: true }); })
+        .then(subscribe).then(readSettings).then(function () {
+        request(0x0301, [], { quiet: true });
+        timers.push(setInterval(function () { request(0x0301, [], { quiet: true }); }, RSSI_POLL_MS));
+        if (!battFromService) {
+          request(0x0302, [], { quiet: true });
+          timers.push(setInterval(function () { request(0x0302, [], { quiet: true }); }, BATT_POLL_MS));
+        }
+      });
+    }).catch(function (e) {
+      var m = errText(e);
+      if (/insufficient|resource/i.test(m)) {
+        setGaia("err", "занят");
+        banner("warn", "Канал GAIA занят залипшей подпиской",
+          "Прошлый клиент не снял подписку, и гарнитура считает канал занятым. Помогает только полный разрыв связи: " +
+          "<code>blueutil --disconnect 10-90-41-02-a5-41</code> (адрес свой) или выключение гарнитуры. Заряд при этом продолжает обновляться.");
+      } else {
+        setGaia("err", "ошибка");
+      }
+      log("bad", "!", "GAIA: " + m, null);
+    });
+  }
+
+  function onDisconnected() {
+    timers.forEach(clearInterval); timers = [];
+    waiters.slice().forEach(function (w) { dropWaiter(w); w.res({ error: "соединение разорвано" }); });
+    cmdChar = null; respChar = null; battChar = null;
+    gaiaOk = false; battFromService = false; firstWrite = true; registered = {};
+    setStatus("off", "не подключено");
+    setGaia("off", "—");
+    setConnectedUi(false);
+    $("deviceAlias").disabled = true;
+    $("btnConnect").disabled = false;
+    log("sys", "·", "соединение разорвано", null);
+  }
+
+  function connectTo(devPromise) {
+    var phase = "chooser";
+    $("btnConnect").disabled = true;
+    devPromise.then(function (dev) {
+      phase = "gatt";
+      if (device && device !== dev) { device.removeEventListener("gattserverdisconnected", onDisconnected); }
+      device = dev;
+      device.addEventListener("gattserverdisconnected", onDisconnected);
+      log("sys", "·", "выбрано: " + aliasFor(dev) + " (" + dev.id + ")", null);
+      setStatus("busy", "подключение…");
+      return dev.gatt.connect();
+    }).then(function (server) {
+      phase = "services";
+      setStatus("on", aliasFor(device));
+      $("btnDisconnect").disabled = false;
+      $("btnExplore").disabled = false;
+      var ai = $("deviceAlias");
+      ai.disabled = false; ai.value = aliases[device.id] || ""; ai.placeholder = device.name || "без имени";
+      return startBattery(server).then(function () { return startGaia(server); });
+    }).catch(function (e) {
+      $("btnConnect").disabled = false;
+      if (phase === "chooser") { setStatus("off", "не подключено"); log("sys", "·", "выбор устройства отменён", null); }
+      else { setStatus("err", "ошибка"); log("bad", "!", "подключение не удалось на этапе " + phase + ": " + errText(e), null); }
+    });
+  }
+
+  function connect() {
+    if (!navigator.bluetooth) { setStatus("err", "нет Web Bluetooth"); return; }
+    var all = $("allDevices").checked;
+    setStatus("busy", "выбор устройства…");
+    connectTo(navigator.bluetooth.requestDevice(all
+      ? { acceptAllDevices: true, optionalServices: EXTRA_SERVICES }
+      : { filters: DEVICE_FILTERS, optionalServices: EXTRA_SERVICES }));
+  }
+
+  // Подписку надо снимать явно: оборванная блокирует GAIA до полного разрыва связи с гарнитурой.
+  function disconnect() {
+    if (!device || !device.gatt || !device.gatt.connected) { onDisconnected(); return; }
+    setStatus("busy", "отключаюсь…");
+    var chain = Promise.resolve();
+    Object.keys(registered).forEach(function (ev) {
+      chain = chain.then(function () { return request(0x4002, [Number(ev)], { quiet: true, timeout: 1500 }); });
+    });
+    chain.then(function () {
+      return gatt(function () { return respChar ? respChar.stopNotifications().catch(function () {}) : null; });
+    }).then(function () {
+      return gatt(function () { return battChar ? battChar.stopNotifications().catch(function () {}) : null; });
+    }).then(function () { device.gatt.disconnect(); });
+  }
+
+  function autoReconnect() {
+    if (!navigator.bluetooth || !navigator.bluetooth.getDevices) { return; }
+    navigator.bluetooth.getDevices().then(function (devs) {
+      if (!devs.length) { return; }
+      var named = devs.filter(function (d) { return aliases[d.id]; });
+      var dev = (named.length ? named : devs)[0];
+      log("sys", "·", "восстанавливаю подключение: " + aliasFor(dev), null);
+      setStatus("busy", "восстанавливаю…");
+      connectTo(Promise.resolve(dev));
+    }).catch(function () {});
+  }
+
+  // ---------- инженерное ----------
+  function explore() {
+    if (!device || !device.gatt.connected) { return; }
+    gatt(function () {
+      return device.gatt.getPrimaryServices().then(function (services) {
+        return services.reduce(function (chain, svc) {
+          return chain.then(function () {
+            return svc.getCharacteristics().then(function (chars) {
+              log("in", "·", "сервис " + svc.uuid + "  →  " + chars.map(function (c) {
+                var p = c.properties, f = [];
+                if (p.read) { f.push("read"); } if (p.write) { f.push("write"); } if (p.writeWithoutResponse) { f.push("writeNR"); }
+                if (p.notify) { f.push("notify"); } if (p.indicate) { f.push("indicate"); }
+                return c.uuid + " [" + f.join(",") + "]";
+              }).join("   "), null);
+            }).catch(function (e) { log("bad", "!", "сервис " + svc.uuid + ": " + errText(e), null); });
+          });
+        }, Promise.resolve());
+      }).catch(function (e) { log("bad", "!", "обход сервисов: " + errText(e), null); });
+    });
+  }
+
+  var lastSnap = {};
+  function snapshot() {
+    $("btnSnap").disabled = true;
+    var rows = [], chain = Promise.resolve();
+    SNAPSHOT_CMDS.forEach(function (c) {
+      chain = chain.then(function () {
+        return request(c, [], { quiet: true }).then(function (r) { rows.push({ cmd: c, val: ok(r) ? hex(r.body) : why(r) }); });
+      });
+    });
+    chain.then(function () {
+      var tb = $("snap").tBodies[0]; tb.innerHTML = "";
+      var changed = 0;
+      rows.forEach(function (r) {
+        var tr = document.createElement("tr");
+        var was = lastSnap[r.cmd];
+        if (was !== undefined && was !== r.val) { tr.className = "changed"; changed++; }
+        [h4(r.cmd), CMD_NAMES[r.cmd] || "", r.val + (was !== undefined && was !== r.val ? "  (было " + was + ")" : "")].forEach(function (t) {
+          var td = document.createElement("td"); td.textContent = t; tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+        lastSnap[r.cmd] = r.val;
+      });
+      log("sys", "·", "слепок снят: " + rows.length + " значений, изменилось " + changed, null);
+      $("btnSnap").disabled = !gaiaOk;
+    });
+  }
+
+  function notifState() {
+    // 0x4081 знает только стоковые события; на 13, 14, 20 отвечает INVALID_PARAMETER.
+    [8, 9, 11, 16, 18].forEach(function (ev) {
+      request(0x4081, [ev], { quiet: true }).then(function (r) {
+        log("sys", "·", "событие " + ev + ": " + (ok(r) && r.body.length >= 2 ? (r.body[1] ? "подписано" : "не подписано") : why(r)), null);
+      });
+    });
+  }
+
+  function parseHexBytes(str) {
+    var cleaned = (str || "").replace(/0x/gi, " ").replace(/[,;]/g, " ").trim();
+    if (!cleaned) { return []; }
+    var parts = cleaned.indexOf(" ") >= 0 ? cleaned.split(/\s+/) : cleaned.match(/.{1,2}/g);
+    return parts.map(function (p) {
+      var v = parseInt(p, 16);
+      if (isNaN(v) || v < 0 || v > 255) { throw new Error("не разобрать байт: " + p); }
+      return v;
+    });
+  }
+
+  // Перебор разрешён только в 0x0280–0x03ff: ниже лежат сброс, очистка пар и прошивка.
+  function sweep(from, to) {
+    var a = parseInt(String(from).replace(/0x/i, ""), 16), b = parseInt(String(to).replace(/0x/i, ""), 16);
+    if (isNaN(a) || isNaN(b) || a > b || a < 0x0280 || b > 0x03ff) { log("bad", "!", "перебор разрешён только в 0x0280–0x03ff", null); return; }
+    for (var c = a; c <= b; c++) { request(c, [], { label: "перебор " + h4(c), timeout: 1500 }); }
+  }
+
+  function handleBridgeCommand(c) {
+    var action = c.action || "send";
+    if (action === "send") {
+      var cmd = parseInt(String(c.cmd).replace(/0x/i, ""), 16);
+      if (isNaN(cmd)) { log("bad", "!", "мост: плохая команда " + c.cmd, null); return; }
+      try { request(cmd, parseHexBytes(c.payload || ""), { label: c.label }); }
+      catch (e) { log("bad", "!", "мост: " + errText(e), null); }
+    } else if (action === "subscribe") { subscribe(); }
+    else if (action === "explore") { explore(); }
+    else if (action === "snapshot") { snapshot(); }
+    else if (action === "sweep") { sweep(c.from, c.to); }
+    else if (action === "eval") {
+      try { var res = eval(c.code); log("sys", "·", "мост: код выполнен" + (res === undefined ? "" : " → " + String(res).slice(0, 160)), null); }
+      catch (e) { log("bad", "!", "мост: ошибка в коде: " + errText(e), null); }
+    } else { log("bad", "!", "мост: неизвестное действие " + action, null); }
+  }
+
+  function startBridge() {
+    if (!window.EventSource || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { return; }
+    var es;
+    try { es = new EventSource("/events"); } catch (e) { return; }
+    es.onopen = function () { bridge.on = true; log("sys", "·", "мост подключён — команды из терминала принимаются", null); };
+    es.onerror = function () { bridge.on = false; };
+    es.onmessage = function (ev) {
+      var c; try { c = JSON.parse(ev.data); } catch (e) { return; }
+      log("sys", "·", "мост → " + (c.action || "send") + " " + (c.cmd || ""), null);
+      handleBridgeCommand(c);
+    };
+  }
+
+  // ---------- обработчики ----------
+  for (var i = 0; i < 16; i++) { $("icMeter").appendChild(document.createElement("i")); }
+  buildSettings();
+
+  $("btnConnect").addEventListener("click", connect);
+  $("btnDisconnect").addEventListener("click", disconnect);
+  window.addEventListener("pagehide", function () { if (device && device.gatt && device.gatt.connected) { device.gatt.disconnect(); } });
+
+  $("deviceAlias").addEventListener("change", function () {
+    if (!device) { return; }
+    var v = this.value.trim();
+    if (v) { aliases[device.id] = v; } else { delete aliases[device.id]; }
+    saveAliases();
+    setStatus("on", aliasFor(device));
+  });
+
+  $("fmOn").addEventListener("click", function () { fmPower(true); });
+  $("fmOff").addEventListener("click", function () { fmPower(false); });
+  $("fmVol").addEventListener("input", function () { setRange("fmVol", parseInt(this.value, 10)); });
+  $("fmVol").addEventListener("change", function () {
+    var v = parseInt(this.value, 10);
+    request(0x0208, [0x05, v], { label: "FM SET_VOLUME " + v }).then(function (r) {
+      // Событие на эту команду не приходит; проверено только на слух.
+      badge("fmBadge", ok(r) ? "on" : "err", ok(r) ? "громкость " + v + " отправлена, гарнитура не подтверждает её событием" : "не записалось: " + why(r));
+    });
+  });
+  function nudge(d) { var el = $("fmFreq"); el.value = (Math.round(parseFloat(el.value) * 100 + d) / 100).toFixed(2); }
+  $("fmDown").addEventListener("click", function () { nudge(-5); });
+  $("fmUp").addEventListener("click", function () { nudge(5); });
+  $("fmTune").addEventListener("click", function () { fmTune(parseFloat($("fmFreq").value)); });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ic]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var spec = btn.getAttribute("data-ic").split(":");
+      request(parseInt(spec[0], 16), parseHexBytes(spec[1]), { label: btn.textContent })
+        .then(function () { return request(0x4001, [13]); })
+        .then(function () { return request(0x4001, [20]); });
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-av]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var code = parseInt(btn.getAttribute("data-av"), 16);
+      request(0x021f, [code], { label: "AV_REMOTE_CONTROL " + h2(code) }).then(function (r) {
+        badge("avBadge", ok(r) ? "on" : "err", ok(r) ? btn.getAttribute("aria-label") + ": принято" : "не прошло: " + why(r));
+      });
+    });
+  });
+
+  // Микрофон: гарнитура отвечает звуковым сигналом, но события о новом состоянии не шлёт.
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mic]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var code = parseInt(btn.getAttribute("data-mic"), 16);
+      request(0x0258, [code], { label: code === 0x04 ? "MIC_MUTE" : "MIC_UNMUTE" }).then(function (r) {
+        badge("micBadge", ok(r) ? "on" : "err", ok(r) ? btn.textContent + ": отправлено" : "не прошло: " + why(r));
+      });
+    });
+  });
+
+  // Приложение выключает интерком так; результат видно по событию 20 со статусом 0.
+  $("icOff").addEventListener("click", function () {
+    badge("icBadge", "busy", "выключаю…");
+    request(0x0105, [0x00], { label: "INTERCOM_SET_MODE STOPPED" }).then(function (r) {
+      if (!ok(r)) { badge("icBadge", "err", "не прошло: " + why(r)); return; }
+      setTimeout(function () {
+        var off = $("icState").getAttribute("data-s") === "off";
+        badge("icBadge", off ? "on" : "err", off ? "интерком выключен" : "SUCCESS, но событие 20 не пришло");
+      }, 1500);
+    });
+  });
+
+  $("btnExplore").addEventListener("click", explore);
+  $("btnSnap").addEventListener("click", snapshot);
+  $("btnNotifState").addEventListener("click", notifState);
+  $("btnResub").addEventListener("click", function () { subscribe().then(readSettings); });
+
+  $("btnRaw").addEventListener("click", function () {
+    var cmd = parseInt($("rawCmd").value.replace(/0x/gi, "").replace(/\s+/g, ""), 16);
+    if (isNaN(cmd) || cmd < 0 || cmd > 0xffff) { log("bad", "!", "команда должна быть 16-битным hex, например 0300", null); return; }
+    var payload;
+    try { payload = parseHexBytes($("rawPayload").value); } catch (e) { log("bad", "!", errText(e), null); return; }
+    // 0x029D отвечает номером 0x021D — ждём оба.
+    request(cmd, payload, { ackAlso: cmd === 0x029d ? [0x021d] : [] });
+  });
+
+  $("btnClear").addEventListener("click", function () { logEl.innerHTML = ""; });
+  $("btnCopy").addEventListener("click", function () {
+    var btn = this;
+    var text = Array.prototype.map.call(logEl.querySelectorAll(".row"), function (r) {
+      var hx = r.querySelector(".hex");
+      return [r.querySelector(".t").textContent, r.querySelector(".d").textContent, r.querySelector(".txt").textContent, hx ? "[" + hx.textContent + "]" : ""].join(" ");
+    }).join("\n");
+    function done(okd) { btn.textContent = okd ? "Скопировано" : "Не вышло — выделите вручную"; setTimeout(function () { btn.textContent = "Скопировать лог"; }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); }
+    else { done(false); }
+  });
+
+  try { if (localStorage.getItem("fx7-eng-open") === "1") { $("engDetails").open = true; } } catch (e) {}
+  $("engDetails").addEventListener("toggle", function () { try { localStorage.setItem("fx7-eng-open", this.open ? "1" : "0"); } catch (e) {} });
+
+  setConnectedUi(false);
+  if (!navigator.bluetooth) {
+    setStatus("err", "нет Web Bluetooth");
+    $("btnConnect").disabled = true;
+    banner("warn", "Этот браузер не умеет Web Bluetooth", "Нужен Chrome, Edge или Opera на macOS, Windows, Linux или Android.");
+  }
+  startBridge();
+  autoReconnect();
+})();
+</script>
