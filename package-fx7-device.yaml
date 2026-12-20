@@ -130,6 +130,9 @@ binary_sensor:
     lambda: |-
       uint32_t t = id(fx7_last_seen_${fx7_id});
       return t != 0 && millis() - t < 10 * 60 * 1000;
+    # Гарнитуры нет рядом — заряд неизвестен, а не последний прочитанный
+    on_release:
+      - lambda: "id(fx7_battery_${fx7_id}).publish_state(NAN);"
     web_server:
       sorting_group_id: "sorting_group_fx7_${fx7_id}"
       sorting_weight: 0

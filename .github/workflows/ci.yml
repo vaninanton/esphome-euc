@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+  # Раз в неделю: ловить поломки новых версий ESPHome (так в 2026.11 сломались devices без relation)
+  schedule:
+    - cron: '0 3 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.file }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file:
+          - esphome-euc-lynx-charger.yaml
+          - esphome-euc-nosfet-charger.yaml
+          - esphome-euc-lynx-nosfet-charger.yaml
+          - esphome-euc-lynx-nosfet-charger-c6.yaml
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+      # Настоящих секретов в CI нет: подставляем фиктивные. Пустой и нулевой ключ API ESPHome отвергает,
+      # MAC вида XX:XX:… не проходит проверку.
+      - name: Dummy secrets
+        run: |
+          cp secrets.yaml.example secrets.yaml
+          sed -i 's/^wifi_ssid:.*/wifi_ssid: "ci"/; s/^wifi_password:.*/wifi_password: "ci-password"/' secrets.yaml
+          sed -i "s|^ha_encryption_key:.*|ha_encryption_key: \"$(openssl rand -base64 32)\"|" secrets.yaml
+          sed -i 's/XX:XX:XX:XX:XX:XX/02:00:00:00:00:01/' secrets.yaml
+      - name: Build
+        uses: esphome/build-action@v8.1.0
+        with:
+          yaml-file: ${{ matrix.file }}

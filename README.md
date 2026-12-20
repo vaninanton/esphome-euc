@@ -79,11 +79,17 @@ cp secrets.yaml.example secrets.yaml
 ```yaml
 wifi_ssid: "ТвояСеть"
 wifi_password: "ПарольОтWiFi"
+ap_password: "ПарольЗапаснойТочкиДоступа"  # не короче 8 символов
+ota_password: "ПарольДляOTA"
+web_password: "ПарольВебИнтерфейса"         # пользователь admin
 ha_encryption_key: "КлючИзHomeAssistant"
 euc_veteran_mac: "XX:XX:XX:XX:XX:XX"   # Veteran Lynx
 euc_nosfet_mac: "XX:XX:XX:XX:XX:XX"    # NOSFET Aero
 euc_xeno_mac: "XX:XX:XX:XX:XX:XX"      # NOSFET Xeno
 fast_charger_mac: "XX:XX:XX:XX:XX:XX" # Fast charger
+fx7_va_mac: "XX:XX:XX:XX:XX:XX"        # гарнитуры Fodsports FX7 (только C6-конфиг)
+fx7_vv_mac: "XX:XX:XX:XX:XX:XX"
+fx7_reserv_mac: "XX:XX:XX:XX:XX:XX"
 ```
 
 ### 4. Прошить ESP32
@@ -100,6 +106,7 @@ esphome run esphome-euc-veteran.yaml
 
 ```
 esphome-euc-veteran.yaml       — основной конфиг, точка входа
+package-common.yaml            — общая часть всех входных конфигов: Wi-Fi, API, OTA, веб-сервер, Bluetooth
 package-veteran-device.yaml    — пакет одного моноколеса Veteran/NOSFET
 package-charger-device.yaml    — пакет зарядного устройства Fast charger
 my_components/veteran/         — кастомный ESPHome-компонент (C++)

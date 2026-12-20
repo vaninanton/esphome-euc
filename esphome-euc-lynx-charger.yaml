@@ -1,7 +1,7 @@
 external_components:
-  - source: github://vaninanton/esphome-euc-leaperkim-nosfet@main
+  - source: github://vaninanton/esphome-euc-leaperkim-nosfet@3db2d71afdf78a8052026b5832053ffe4ab383e3
     components: [veteran]
-  - source: github://vaninanton/esphome-euc-hw-smart-charger@main
+  - source: github://vaninanton/esphome-euc-hw-smart-charger@7a7e71588768f04d1922731d7721939a1140ebec
     components: [charger]
 esphome:
   name: esphome-euc
@@ -10,9 +10,12 @@ esphome:
   devices:
     - id: lynx_device
       name: "Veteran Lynx"
+      relation: child
     - id: charger_device
       name: "Fast charger"
+      relation: child
 packages:
+  - !include package-common.yaml
   - !include
     file: package-veteran-device.yaml
     vars:
@@ -49,27 +52,8 @@ logger:
     text_sensor: WARN
     esp32_ble_tracker: WARN
     safe_mode: WARN
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  fast_connect: true
-  ap:
-api:
-  encryption:
-    key: !secret ha_encryption_key
-  batch_delay: 150ms
-  max_send_queue: 4
-ota:
-  - platform: esphome
-    password: !secret wifi_password
 web_server:
-  port: 80
-  include_internal: false
-  version: 3
   sorting_groups:
-    - id: sorting_group_configuration
-      name: "Configuration"
-      sorting_weight: 0
     - id: sorting_group_fast_charger
       name: "Fast charger"
       sorting_weight: 10
@@ -92,30 +76,6 @@ light:
 esp32_ble:
   id: ble_stack
 esp32_ble_tracker:
-switch:
-  # Включает и выключает весь стек BLE. Состояние — реальное состояние стека, а не наличие соединений;
-  # выбор переживает перезагрузку. Точечно управлять устройствами — их переключателями «Connect».
-  - platform: template
-    name: "Bluetooth"
-    id: ble_all
-    icon: mdi:bluetooth
-    entity_category: config
-    restore_mode: RESTORE_DEFAULT_ON
-    web_server:
-      sorting_group_id: sorting_group_configuration
-      sorting_weight: 0
-    lambda: "return id(ble_stack).is_active();"
-    turn_on_action:
-      - ble.enable:
-    turn_off_action:
-      - ble.disable:
-button:
-  - platform: restart
-    name: "Restart ESP32"
-    entity_category: diagnostic
-    web_server:
-      sorting_group_id: sorting_group_configuration
-      sorting_weight: 1
 binary_sensor:
   - platform: template
     id: any_ble_connected

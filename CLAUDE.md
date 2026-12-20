@@ -35,13 +35,19 @@ Entry-point configs, each a different device combination:
 | `esphome-euc-lynx-nosfet-charger-c6.yaml` | same + three Fodsports FX7 headsets, for XIAO ESP32C6 board |
 
 Each config composes reusable packages via `!include`:
+- `package-common.yaml` — wifi, api, ota, web_server (auth, the `Configuration` sorting group), the `Bluetooth`
+  switch and the restart button. Include it first; the entry point keeps only device-specific parts
 - `package-veteran-device.yaml` — one Veteran/NOSFET wheel (parameterised via vars)
 - `package-charger-device.yaml` — one Fast charger (parameterised via vars)
 - `package-fx7-poller.yaml` — the single BLE client shared by all FX7 headsets; include once, before the devices
 - `package-fx7-device.yaml` — one Fodsports FX7 headset: battery, presence, RSSI (vars `fx7_id`, `fx7_mac`, `fx7_device_id`)
 
-The entry-point YAML owns: `esphome:` devices list, `web_server:` sorting_groups, the `switch: Bluetooth` and the
+The entry-point YAML owns: `esphome:` devices list (every entry needs `relation: child` since ESPHome 2026.11),
+the device `web_server:` sorting_groups, `esp32_ble` (`id: ble_stack`, `max_connections`) and the
 `binary_sensor: any_ble_connected` lambda (status LED) that references the wheel/charger IDs by name.
+
+External components are pinned to a full commit SHA. To pick up component changes, bump the SHA in all four
+entry points.
 
 `switch: Bluetooth` turns the whole BLE stack on and off (`ble.enable` / `ble.disable`, state from
 `id(ble_stack).is_active()`, `restore_mode: RESTORE_DEFAULT_ON`). It needs `esp32_ble: id: ble_stack` and holds
@@ -131,7 +137,7 @@ On the C6 board, `esp32_ble` needs an sdkconfig override or only ONE BLE connect
 ```yaml
 sdkconfig_options:
   CONFIG_BT_BLE_50_FEATURES_SUPPORTED: n
-  CONFIG_BT_LE_MAX_CONNECTIONS: "7"   # must match esp32_ble: max_connections
+  CONFIG_BT_LE_MAX_CONNECTIONS: "5"   # must match esp32_ble: max_connections
 ```
 
 - **BLE 4.2 vs 5.0** — ESPHome forces `CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y`, while on C6 (`SOC_BLE_50_SUPPORTED`)
@@ -149,6 +155,7 @@ is the one ESPHome already sets.
 
 ```yaml
 wifi_ssid / wifi_password
+ap_password / ota_password / web_password   # web user is admin
 ha_encryption_key
 euc_veteran_mac / euc_nosfet_mac / euc_xeno_mac
 fast_charger_mac
