@@ -82,6 +82,8 @@ switch:
   - platform: template
     name: "Charge"
     id: charger_charge_switch_${charger_id}
+    # Не ошибка: у опкода 0x0C инвертированная логика (похоже на флаг «пауза»), поэтому включение шлёт
+    # toggle_off, а выключение — toggle_on. Так работает на приборе.
     device_id: ${charger_device_id}
     restore_mode: DISABLED
     icon: mdi:ev-station
@@ -109,7 +111,9 @@ switch:
     id: charger_autostop_${charger_id}
     device_id: ${charger_device_id}
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_OFF
+    # Не восстанавливать после перезагрузки: команда при старте уходит до BLE-соединения и теряется,
+    # а показанное значение могло не совпадать с настройкой зарядки. Состояние неизвестно до первого нажатия.
+    restore_mode: DISABLED
     icon: mdi:battery-check
     entity_category: config
     web_server:

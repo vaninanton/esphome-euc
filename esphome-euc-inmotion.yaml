@@ -29,6 +29,7 @@ wifi:
   password: !secret wifi_password
   fast_connect: true
   ap:
+    password: !secret ap_password
 
 api:
   encryption:
@@ -36,7 +37,7 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret wifi_password
+    password: !secret ota_password
 
 web_server:
   port: 80
