@@ -63,7 +63,7 @@ packages:
 # Entities can be renamed or removed per device, for example:
 #
 # euc_leaperkim:
-#   - id: !extend aero_wheel
+#   - id: !extend aero_euc
 #     beep: false
 #     voltage:
 #       name: Battery voltage

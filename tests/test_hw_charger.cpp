@@ -56,6 +56,7 @@ static void test_values() {
   CHECK(near(v.input_voltage, 231.688f));
   CHECK(near(v.input_current, 0.225f));
   CHECK(near(v.temperature, 24.438f));
+  CHECK(near(v.temperature_2, 25.0f));
   CHECK(near(v.output_voltage, 149.941f));
   CHECK(near(v.output_current, 0.302f));
   CHECK(near(v.efficiency, 86.328f));
@@ -72,6 +73,7 @@ static void test_config() {
   CHECK(near(c.output_voltage, 151.2f) && near(c.output_current, 10.0f));
   CHECK(near(c.max_voltage, 178.0f) && near(c.max_current_single, 18.0f));
   CHECK(!c.auto_stop);
+  CHECK(near(c.shutdown_current, 0.5f));
 
   // The capture has auto-stop off; the same frame with it on.
   std::vector<uint8_t> f = CONFIG_FRAME;
@@ -107,7 +109,7 @@ static void test_assembler() {
       codes.push_back(code_of(frame));
       if (decode_ack(frame, len, &a))
         CHECK(a.id == 0x07 && a.accepted);
-      if (decode_version(frame, len, text, sizeof(text)))
+      if (decode_version(frame, len, CODE_VERSION, text, sizeof(text)))
         CHECK(std::strcmp(text, "tps_2.2.4") == 0);
     }
   }
@@ -128,6 +130,7 @@ static void test_commands() {
   CHECK(equals(build_set_output(false), {0x06, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x0D}));
   CHECK(equals(build_clear_counters(), {0x06, 0x13, 0x00, 0x00, 0x00, 0x00, 0x13}));
   CHECK(equals(build_set_auto_stop(true), {0x06, 0x14, 0x01, 0x00, 0x00, 0x00, 0x15}));
+  CHECK(equals(build_set_shutdown_current(0.5f), {0x06, 0x15, 0x00, 0x00, 0x00, 0x3F, 0x54}));
 
   // MD5 of the empty string: the "no password" login.
   const Command login = build_check_password("D41D8CD98F00B204E9800998ECF8427E");

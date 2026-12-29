@@ -13,7 +13,8 @@ constexpr size_t CONFIG_OUTPUT_CURRENT = 6;
 constexpr size_t CONFIG_MAX_VOLTAGE = 35;
 constexpr size_t CONFIG_MAX_CURRENT_SINGLE = 39;
 constexpr size_t CONFIG_AUTO_STOP = 43;
-constexpr size_t CONFIG_MIN_FRAME_SIZE = CONFIG_AUTO_STOP + 2;
+constexpr size_t CONFIG_SHUTDOWN_CURRENT = 44;
+constexpr size_t CONFIG_MIN_FRAME_SIZE = CONFIG_SHUTDOWN_CURRENT + 5;
 
 uint8_t checksum(const uint8_t *frame) {
   uint8_t sum = 0;
@@ -120,6 +121,7 @@ bool decode_values(const uint8_t *frame, size_t len, Values *out) {
   out->input_voltage = f32(frame + 2);
   out->input_current = f32(frame + 6);
   out->temperature = f32(frame + 14);
+  out->temperature_2 = f32(frame + 18);
   out->output_voltage = f32(frame + 22);
   out->output_current = f32(frame + 26);
   out->efficiency = f32(frame + 34);
@@ -138,6 +140,7 @@ bool decode_config(const uint8_t *frame, size_t len, Config *out) {
   out->max_voltage = f32(frame + CONFIG_MAX_VOLTAGE);
   out->max_current_single = f32(frame + CONFIG_MAX_CURRENT_SINGLE);
   out->auto_stop = frame[CONFIG_AUTO_STOP] != 0;
+  out->shutdown_current = f32(frame + CONFIG_SHUTDOWN_CURRENT);
   return true;
 }
 
@@ -149,8 +152,8 @@ bool decode_ack(const uint8_t *frame, size_t len, Ack *out) {
   return true;
 }
 
-bool decode_version(const uint8_t *frame, size_t len, char *out, size_t size) {
-  if (len < 4 || frame[1] != CODE_VERSION || size == 0)
+bool decode_version(const uint8_t *frame, size_t len, uint8_t code, char *out, size_t size) {
+  if (len < 4 || frame[1] != code || size == 0)
     return false;
   size_t count = len - 3;
   if (count > size - 1)
@@ -161,6 +164,8 @@ bool decode_version(const uint8_t *frame, size_t len, char *out, size_t size) {
 }
 
 Command build_get_version() { return request(CODE_VERSION); }
+
+Command build_get_hardware_version() { return request(CODE_HARDWARE_VERSION); }
 Command build_get_config() { return request(CODE_CONFIG); }
 Command build_get_values() { return request(CODE_VALUES); }
 
@@ -182,6 +187,8 @@ Command build_set_output_current(float amperes) { return write_float(CODE_OUTPUT
 // Inverted on the wire: 0 switches the output on.
 Command build_set_output(bool on) { return write_flag(CODE_OUTPUT_SWITCH, on ? 0 : 1); }
 Command build_set_auto_stop(bool enabled) { return write_flag(CODE_AUTO_STOP, enabled ? 1 : 0); }
+
+Command build_set_shutdown_current(float amperes) { return write_float(CODE_SHUTDOWN_CURRENT, amperes); }
 Command build_clear_counters() { return write_flag(CODE_CLEAR_COUNTERS, 0); }
 
 }  // namespace esphome::hw_charger

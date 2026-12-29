@@ -79,6 +79,19 @@ esp32_ble:
   max_connections: 4
 ```
 
+### Optional: entities that are off by default
+
+Commands that have not yet been checked on real hardware are left out until you ask for them by
+listing the entity. `!extend` addresses the component of a device by its id plus `_euc` or
+`_charger`:
+
+```yaml
+euc_inmotion:
+  - id: !extend v11_euc
+    headlight: {}
+    beep: {}
+```
+
 ### Optional: the board's own web page
 
 With the `web_server` component the board serves a page that shows and operates every entity. To

@@ -60,10 +60,10 @@ ble_client:
     mac_address: 02:00:00:00:00:00
 
 euc_leaperkim:
-  - id: lynx_wheel
+  - id: lynx_euc
     ble_client_id: lynx_ble
     device_id: lynx
-  - id: aero_wheel
+  - id: aero_euc
     ble_client_id: aero_ble
     device_id: aero
     beep: false
@@ -78,7 +78,7 @@ hw_charger:
     max_current: 10
 
 euc_inmotion:
-  - id: v11_wheel
+  - id: v11_euc
     ble_client_id: v11_ble
     device_id: v11
     headlight: {}

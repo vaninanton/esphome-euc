@@ -25,6 +25,7 @@ enum SensorSlot : uint8_t {
   SENSOR_INPUT_CURRENT,
   SENSOR_INPUT_POWER,
   SENSOR_TEMPERATURE,
+  SENSOR_TEMPERATURE_2,
   SENSOR_EFFICIENCY,
   SENSOR_CHARGED_CAPACITY,
   SENSOR_CHARGED_ENERGY,
@@ -47,21 +48,24 @@ class HwCharger : public ble_client::BLEClientNode, public PollingComponent {
   void set_sensor(SensorSlot slot, sensor::Sensor *sensor) { this->sensors_[slot] = sensor; }
   void set_connected_binary_sensor(binary_sensor::BinarySensor *sensor) { this->connected_ = sensor; }
   void set_firmware_version_text_sensor(text_sensor::TextSensor *sensor) { this->firmware_version_ = sensor; }
+  void set_hardware_version_text_sensor(text_sensor::TextSensor *sensor) { this->hardware_version_ = sensor; }
   void set_output_switch(switch_::Switch *sw) { this->output_switch_ = sw; }
   void set_auto_stop_switch(switch_::Switch *sw) { this->auto_stop_switch_ = sw; }
   void set_voltage_number(number::Number *number) { this->voltage_number_ = number; }
   void set_current_number(number::Number *number) { this->current_number_ = number; }
+  void set_shutdown_current_number(number::Number *number) { this->shutdown_current_number_ = number; }
 
   // Commands. A write is queued and sent on the next free slot; false means it was refused.
   bool set_output(bool on);
   bool set_auto_stop(bool enabled);
   bool set_voltage(float volts);
   bool set_current(float amperes);
+  bool set_shutdown_current(float amperes);
   bool clear_counters();
 
  protected:
   // Pending writes, one slot per setting: a newer value replaces an unsent older one.
-  enum Write : uint8_t { WRITE_OUTPUT, WRITE_AUTO_STOP, WRITE_VOLTAGE, WRITE_CURRENT, WRITE_CLEAR, WRITE_COUNT };
+  enum Write : uint8_t { WRITE_OUTPUT, WRITE_AUTO_STOP, WRITE_VOLTAGE, WRITE_CURRENT, WRITE_SHUTDOWN_CURRENT, WRITE_CLEAR, WRITE_COUNT };
 
   void handle_frame_(const uint8_t *frame, size_t len);
   void reset_();
@@ -79,10 +83,12 @@ class HwCharger : public ble_client::BLEClientNode, public PollingComponent {
   std::array<bool, SENSOR_COUNT> has_published_{};
   binary_sensor::BinarySensor *connected_{nullptr};
   text_sensor::TextSensor *firmware_version_{nullptr};
+  text_sensor::TextSensor *hardware_version_{nullptr};
   switch_::Switch *output_switch_{nullptr};
   switch_::Switch *auto_stop_switch_{nullptr};
   number::Number *voltage_number_{nullptr};
   number::Number *current_number_{nullptr};
+  number::Number *shutdown_current_number_{nullptr};
 
   FrameAssembler assembler_;
   Values values_{};
@@ -101,6 +107,7 @@ class HwCharger : public ble_client::BLEClientNode, public PollingComponent {
   bool logged_in_{false};
   bool locked_{false};   // the charger rejected the password and ignores this session
   bool has_version_{false};
+  bool hardware_version_asked_{false};  // asked once: not every firmware answers
   bool has_values_{false};
   bool has_config_{false};
   bool config_stale_{true};

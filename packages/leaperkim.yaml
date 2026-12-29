@@ -33,7 +33,7 @@ ble_client:
     mac_address: ${mac}
 
 euc_leaperkim:
-  - id: ${id}_wheel
+  - id: ${id}_euc
     ble_client_id: ${id}_ble
     device_id: ${id}
     web_server_sorting_group_id: ${web_group}

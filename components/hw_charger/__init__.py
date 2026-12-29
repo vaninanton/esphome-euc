@@ -60,6 +60,9 @@ HwCharger = hw_charger_ns.class_(
 # Lowest setpoints offered in the UI; the upper ends come from max_voltage / max_current.
 MIN_VOLTAGE = 50.0
 MIN_CURRENT = 0.5
+# Auto-stop threshold; keep in step with hw_charger.cpp.
+MIN_SHUTDOWN_CURRENT = 0.1
+MAX_SHUTDOWN_CURRENT = 5.0
 
 DIAGNOSTIC = {"entity_category": ENTITY_CATEGORY_DIAGNOSTIC}
 CONFIG = {"entity_category": ENTITY_CATEGORY_CONFIG}
@@ -86,6 +89,9 @@ ENTITIES = {
     ),
     "temperature": sensor_entity(
         "Temperature", "SENSOR_TEMPERATURE", UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 1
+    ),
+    "temperature_2": sensor_entity(
+        "Temperature 2", "SENSOR_TEMPERATURE_2", UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 1
     ),
     "efficiency": sensor_entity(
         "Efficiency", "SENSOR_EFFICIENCY", UNIT_PERCENT, None, 1, icon="mdi:percent"
@@ -114,6 +120,11 @@ ENTITIES = {
     ),
     "firmware_version": Entity(
         "text_sensor", "Firmware version", options={"icon": "mdi:chip", **DIAGNOSTIC}
+    ),
+    "hardware_version": Entity(
+        "text_sensor",
+        "Hardware version",
+        options={"icon": "mdi:expansion-card", **DIAGNOSTIC},
     ),
     # Nothing is sent at boot: the switches follow the state reported by the charger.
     "output": Entity(
@@ -145,6 +156,16 @@ ENTITIES = {
         options={
             "unit_of_measurement": UNIT_AMPERE,
             "device_class": DEVICE_CLASS_CURRENT,
+            **CONFIG,
+        },
+    ),
+    "shutdown_current": Entity(
+        "number",
+        "Shutdown current",
+        options={
+            "unit_of_measurement": UNIT_AMPERE,
+            "device_class": DEVICE_CLASS_CURRENT,
+            "icon": "mdi:current-dc",
             **CONFIG,
         },
     ),
@@ -185,9 +206,9 @@ async def to_code(config):
     await binary_sensor.sub_binary_sensors(config)(
         "connected", var.set_connected_binary_sensor
     )
-    await text_sensor.sub_text_sensors(config)(
-        "firmware_version", var.set_firmware_version_text_sensor
-    )
+    texts = text_sensor.sub_text_sensors(config)
+    await texts("firmware_version", var.set_firmware_version_text_sensor)
+    await texts("hardware_version", var.set_hardware_version_text_sensor)
 
     switches = switch.sub_switches(config, parent=parent)
     await switches(
@@ -215,6 +236,14 @@ async def to_code(config):
         max_value=config[CONF_MAX_CURRENT],
         step=0.5,
         apply="set_current(value)",
+    )
+    await numbers(
+        "shutdown_current",
+        var.set_shutdown_current_number,
+        min_value=MIN_SHUTDOWN_CURRENT,
+        max_value=MAX_SHUTDOWN_CURRENT,
+        step=0.1,
+        apply="set_shutdown_current(value)",
     )
     buttons = button.sub_buttons(config, parent=parent)
     await buttons("reset_counters", None, apply="clear_counters()")

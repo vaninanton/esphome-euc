@@ -20,6 +20,9 @@ static constexpr uint32_t POLL_PERIOD_MS = 1000;
 static constexpr uint32_t STALE_AFTER_MS = 5000;
 static constexpr uint32_t RESPONSE_TIMEOUT_MS = 2000;
 static constexpr uint32_t CONFIG_INTERVAL_MS = 5000;  // catches changes made on the charger itself
+// Auto-stop threshold; keep in step with __init__.py.
+static constexpr float MIN_SHUTDOWN_CURRENT = 0.1f;
+static constexpr float MAX_SHUTDOWN_CURRENT = 5.0f;
 static constexpr size_t WRITE_CHUNK = 20;             // fits the default ATT MTU; split writes are accepted
 
 void HwCharger::setup() {
@@ -128,7 +131,11 @@ void HwCharger::handle_frame_(const uint8_t *frame, size_t len) {
     this->has_config_ = true;
     this->config_stale_ = this->write_pending_[WRITE_AUTO_STOP];
     this->config_read_ms_ = millis();
-  } else if (decode_version(frame, len, version, sizeof(version))) {
+  } else if (decode_version(frame, len, CODE_HARDWARE_VERSION, version, sizeof(version))) {
+    ESP_LOGI(TAG, "Board %s", version);
+    if (this->hardware_version_ != nullptr)
+      this->hardware_version_->publish_state(version);
+  } else if (decode_version(frame, len, CODE_VERSION, version, sizeof(version))) {
     this->has_version_ = true;
     ESP_LOGI(TAG, "Firmware %s", version);
     if (this->firmware_version_ != nullptr)
@@ -148,7 +155,7 @@ void HwCharger::update() {
   } else {
     for (uint8_t slot = 0; slot < SENSOR_COUNT; slot++)
       this->publish_(static_cast<SensorSlot>(slot), NAN);
-    for (auto *number : {this->voltage_number_, this->current_number_}) {
+    for (auto *number : {this->voltage_number_, this->current_number_, this->shutdown_current_number_}) {
       if (number != nullptr && number->has_state() && !std::isnan(number->state))
         number->publish_state(NAN);
     }
@@ -183,6 +190,11 @@ void HwCharger::send_next_() {
     this->send_(build_get_version(), CODE_VERSION);
     return;
   }
+  if (this->hardware_version_ != nullptr && !this->hardware_version_asked_) {
+    this->hardware_version_asked_ = true;
+    this->send_(build_get_hardware_version(), CODE_HARDWARE_VERSION);
+    return;
+  }
   for (uint8_t write = 0; write < WRITE_COUNT; write++) {
     if (!this->write_pending_[write])
       continue;
@@ -200,6 +212,9 @@ void HwCharger::send_next_() {
         break;
       case WRITE_CURRENT:
         this->send_(build_set_output_current(value), CODE_OUTPUT_CURRENT);
+        break;
+      case WRITE_SHUTDOWN_CURRENT:
+        this->send_(build_set_shutdown_current(value), CODE_SHUTDOWN_CURRENT);
         break;
       default:
         this->send_(build_clear_counters(), CODE_CLEAR_COUNTERS);
@@ -238,6 +253,7 @@ void HwCharger::publish_values_() {
   this->publish_(SENSOR_INPUT_CURRENT, v.input_current);
   this->publish_(SENSOR_INPUT_POWER, v.input_voltage * v.input_current);
   this->publish_(SENSOR_TEMPERATURE, v.temperature);
+  this->publish_(SENSOR_TEMPERATURE_2, v.temperature_2);
   this->publish_(SENSOR_EFFICIENCY, v.efficiency);
   this->publish_(SENSOR_CHARGED_CAPACITY, v.charged_amp_hours);
   this->publish_(SENSOR_CHARGED_ENERGY, v.charged_watt_hours);
@@ -255,6 +271,9 @@ void HwCharger::publish_config_() {
   if (this->current_number_ != nullptr &&
       (!this->current_number_->has_state() || this->current_number_->state != c.output_current))
     this->current_number_->publish_state(c.output_current);
+  if (this->shutdown_current_number_ != nullptr &&
+      (!this->shutdown_current_number_->has_state() || this->shutdown_current_number_->state != c.shutdown_current))
+    this->shutdown_current_number_->publish_state(c.shutdown_current);
   if (this->auto_stop_switch_ != nullptr && !this->config_stale_ &&
       (!this->auto_stop_switch_->has_state() || this->auto_stop_switch_->state != c.auto_stop))
     this->auto_stop_switch_->publish_state(c.auto_stop);
@@ -325,6 +344,19 @@ bool HwCharger::set_current(float amperes) {
   }
   this->write_value_[WRITE_CURRENT] = amperes;
   this->write_pending_[WRITE_CURRENT] = true;
+  return true;
+}
+
+bool HwCharger::set_shutdown_current(float amperes) {
+  if (!this->ready_for_write_("Shutdown current"))
+    return false;
+  if (!(amperes >= MIN_SHUTDOWN_CURRENT) || amperes > MAX_SHUTDOWN_CURRENT) {
+    ESP_LOGW(TAG, "Shutdown current %.1f A refused: the range is %.1f-%.1f A", amperes, MIN_SHUTDOWN_CURRENT,
+             MAX_SHUTDOWN_CURRENT);
+    return false;
+  }
+  this->write_value_[WRITE_SHUTDOWN_CURRENT] = amperes;
+  this->write_pending_[WRITE_SHUTDOWN_CURRENT] = true;
   return true;
 }
 

@@ -184,7 +184,7 @@ The frame length and the float/flag boundaries match live data ✅. The **Conf.*
 | 33 | 35 | float32 | `MaxVoltage` | V | `0x11` | ☠ | ☑ | Voltage limit; 178.0 |
 | 37 | 39 | float32 | `MaxCurrentSingle` | A | `0x12` | ☠ | ☑ | Current limit per power module; 18.0 |
 | 41 | 43 | uint8 | `AutoStop` | flag | `0x14` | | ◻ | Switch the output off after charging, see below (write acknowledged ✅) |
-| 42 | 44 | float32 | `ShutdownCurrent` | A | `0x15` | | ◻ | Cut-off current; 0.1, 0.5 |
+| 42 | 44 | float32 | `ShutdownCurrent` | A | `0x15` | | ✅ | Cut-off current of auto-stop; 0.1, 0.5. Write and readback verified on `tps_2.2.4` |
 | 46 | 48 | uint8 | `FactoryParameters` | flag | `0x16` | ☠ | ◻ | Access to factory parameters; 0 |
 | 47 | 49 | uint8 | `TempProtect` | °C | `0x17` | | ☑ | Protection temperature, where the output current starts to decrease ◻; 75 |
 | 48 | 50 | uint8 | `DisplayOption` | code | `0x19` | | ◻ | Screen layout variant; 0 |
@@ -219,8 +219,28 @@ From the help texts of the vendor app. The Roger Charger app has no screen for a
 | `TwoStageChargingEnabled` | When the output reaches `SecondaryVoltage`, the current changes to `SecondaryCurrent` |
 | `SecondaryVoltage` < 0 | Offset from the voltage setpoint: setpoint 53 V and −1 V give 52 V |
 | `SecondaryCurrent` < 0 | Reduction in percent of the current setpoint: 50 A and −50 give 25 A |
-| `OfflineVoltage`, `OfflineCurrent` | Output of the power supply in the offline state, when its yellow light flashes. What causes this state is not stated |
+| `OfflineVoltage`, `OfflineCurrent` | Output of the power supply in the offline state, when its yellow light flashes. See "The power module" below for what that state is on a Huawei module |
 | `MaxCurrentSingle` | Limit for one power module; the total limit is multiplied by the number of modules |
+
+### The power module
+
+`PowerModuleType = 0` names a Huawei R48 rectifier ◻. The controller board that speaks BLE drives
+the module over CAN, and the module's own behaviour explains some of the settings. The following is
+documented by a third party for a stock Huawei R4850G2 and has not been checked on this charger:
+
+- The module keeps two sets of output settings. **Online** values apply while it receives valid CAN
+  messages; they are volatile. **Offline** values are stored in the module and apply at power-up
+  and whenever CAN traffic stops.
+- About 60 seconds after the last CAN message the module returns to its offline values and flashes
+  its yellow indicator.
+- The module reports input voltage, current, power and frequency, output voltage, current and
+  power, efficiency, and the temperatures of its input and output stages: the same quantities as
+  `VALUES`.
+
+So `OfflineVoltage` and `OfflineCurrent` are most likely what the controller stores into the module
+as its fallback, used when the controller stops talking to it. The stock module's output range
+(41.5–58.5 V) does not apply here: this unit charges at 126–151 V and reports a 178 V limit, so its
+module is not stock.
 
 ### Code values ◻
 
@@ -285,8 +305,15 @@ need it. ◻
 
 ### Unused ids
 
-`0x18`, `0x1D`, `0x1F`, `0x28`, `0x2C`, `0x2D` are not used by any call in the vendor app or in the
-Roger Charger app. ❓
+`0x18`, `0x1F`, `0x2C`, `0x2D` are not used by any call in the vendor app or in the Roger Charger
+app. ❓
+
+The vendor app uses two more ids only around a firmware update ◻ (✅ where marked):
+
+| Id | Use |
+|---|---|
+| `0x1D` | Read the board (hardware) version as text, request `02 1D 1D`; the answer has the layout of the firmware version answer. `tps_2.2.4` answers `hwcdq_tps_1.1.2` ✅ |
+| `0x28` | Erase the stored data after a firmware of another type was installed. **Never send** |
 
 ## 9. VALUES telemetry
 
@@ -374,6 +401,16 @@ connection. No capture shows whether any firmware accepts that, so a client shou
 Never send raw or experimental frames with `CMD 0x00`: a partial update may leave the charger
 unusable.
 
+After `CMD 0x00` the charger takes raw 1024-byte chunks, each followed by its own CRC-32, with none
+of the usual framing ◻. A client that has started this exchange by mistake has no frame boundary to
+recover on: one more reason never to send `0x00`. The app finishes with a reboot (`0x24`) and,
+when the firmware type changed, erases the stored data first (`0x28`).
+
+The vendor app gets images from the vendor's server, keyed by the firmware string, the board
+version (`0x1D`) and the serial number (`0x04`) ◻. The image is not readable as published: its
+bytes are statistically random, so it is encrypted or compressed and only the charger can unpack
+it (checked on the published `tps_2.5.0` image).
+
 ## 12. Safety
 
 ### Never write from a general-purpose integration
@@ -385,6 +422,7 @@ unusable.
 | `0x16` | `FactoryParameters` | Unlocks factory settings |
 | `0x2B`, `0x2E`, `0x30` | Power module type, extension interface, display type | Configuration no longer matches the hardware |
 | `0x00` | Firmware update | Bricked device |
+| `0x28` | Erase stored data | Settings and calibrations are lost |
 | `0x03` | `change_pass` | Lockout |
 | `0x09`, `0x0A` | `OfflineVoltage`, `OfflineCurrent` | Sets an output that applies outside normal control |
 | Unused ids | Purpose unknown | Unpredictable |
@@ -485,7 +523,7 @@ describe the battery at all. The app shows "charging" when the output current is
 | 1 | Does the charger accept requests written to `FFE2`, and Write With Response on either characteristic? |
 | 2 | Are single-byte flag writes (`03 id vv CHK`), the uint16 form and the variable-length string form accepted? |
 | 3 | Is an out-of-range setpoint rejected, clamped or accepted? |
-| 4 | When does the power supply enter the offline state that uses `OfflineVoltage` and `OfflineCurrent`? |
+| 4 | Does the offline state that uses `OfflineVoltage` and `OfflineCurrent` start 60 s after the controller stops driving the module, as on a stock Huawei module? When does the controller stop? |
 | 5 | What is `LcdType = 4`? |
 | 6 | Does `0x13` reset anything besides the two session counters? What is its exact delay? |
 | 7 | Do the counters reset on power cycle or at the start of a new charge? |
@@ -502,4 +540,6 @@ describe the battery at all. The app shows "charging" when the output current is
 | [dimaaannn/wheelcharge](https://github.com/dimaaannn/wheelcharge): `docs/PROTOCOL.md`, `docs/FIELD-MAP-CONFIG.md`, `docs/FIELD-MAP-VALUES.md`, `docs/API-SPLIT.md` | Field map and ids from disassembly of the vendor app; live capture on `tps_2.0.1` (`PROTOCOL.md` §9) |
 | Project BLE captures and live tests | Advertisement, characteristic properties, framing, responses, `CONFIG` and `VALUES` layouts, writes on `tps_2.2.4` |
 | Decompiled vendor Android app | Command names, firmware update path, field meanings, help texts of the settings |
+| Vendor site [niub.cc](https://niub.cc/), linked by the QR code on the charger's screen | The controller is sold as the "HW48 series Bluetooth control board" for Huawei 4850 and 4875 modules; it has inputs for an external temperature sensor and a fan. No manual for the settings and no firmware downloads |
+| [craigpeacock/Huawei_R4850G2_CAN](https://github.com/craigpeacock/Huawei_R4850G2_CAN) and its author's [review of the R4850G2](https://www.beyondlogic.org/review-huawei-r4850g2-power-supply-53-5vdc-3kw/) | CAN side of the Huawei power module: online and offline settings, the 60 s timeout, reported quantities |
 | Decompiled Roger Charger app 1.0.2 (Android) | Independent confirmation of framing, checksum, `VALUES` offsets and ids `0x02`, `0x03`, `0x05`–`0x08`, `0x0C`–`0x0E`, `0x1E`; default password, name write form, session sequence, presets |
