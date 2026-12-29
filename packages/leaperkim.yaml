@@ -11,6 +11,10 @@
 #       Home Assistant entity ids and history are tied to it
 # name  device name shown in Home Assistant
 # mac   Bluetooth address of the wheel, see docs/guides/find-mac-address.md
+# web_group  optional: id of a web_server sorting group for the entities of this device
+
+defaults:
+  web_group: ""
 
 external_components:
   - source: github://vaninanton/esphome-euc@main
@@ -32,10 +36,12 @@ euc_leaperkim:
   - id: ${id}_wheel
     ble_client_id: ${id}_ble
     device_id: ${id}
+    web_server_sorting_group_id: ${web_group}
 
 switch:
   # Releases the wheel so that a phone app can connect to it.
   - platform: ble_client
+    id: ${id}_connect
     ble_client_id: ${id}_ble
     device_id: ${id}
     name: Connect

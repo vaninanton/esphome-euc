@@ -79,6 +79,34 @@ esp32_ble:
   max_connections: 4
 ```
 
+### Optional: the board's own web page
+
+With the `web_server` component the board serves a page that shows and operates every entity. To
+split that page by device, declare one group per device and pass its id as `web_group`:
+
+```yaml
+web_server:
+  version: 3
+  sorting_groups:
+    - id: lynx_group
+      name: "Veteran Lynx"
+
+packages:
+  euc:
+    url: https://github.com/vaninanton/esphome-euc
+    files:
+      - path: packages/leaperkim.yaml
+        vars: {id: lynx, name: "Veteran Lynx", mac: !secret lynx_mac, web_group: lynx_group}
+
+switch:
+  - id: !extend lynx_connect   # the Connect switch of the device with id "lynx"
+    web_server:
+      sorting_group_id: lynx_group
+```
+
+Anyone who can open that page can switch the charger on, so set `web_server: auth:` unless the
+network is yours alone.
+
 ## 4. Flash the board
 
 Connect the board by USB and run, inside the project folder:

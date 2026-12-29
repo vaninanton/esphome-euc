@@ -16,6 +16,10 @@
 #       Home Assistant entity ids and history are tied to it
 # name  device name shown in Home Assistant
 # mac   Bluetooth address of the headset, see docs/guides/find-mac-address.md
+# web_group  optional: id of a web_server sorting group for the entities of this headset
+
+defaults:
+  web_group: ""
 
 esphome:
   devices:
@@ -28,3 +32,4 @@ fodsports_fx7:
     - id: ${id}_headset
       mac_address: ${mac}
       device_id: ${id}
+      web_server_sorting_group_id: ${web_group}

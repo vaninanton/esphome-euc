@@ -117,12 +117,19 @@ def entity_schema(entities):
     }
 
 
+# Component option: id of a web_server sorting group. Every entity of the device is put into it,
+# in registry order. An empty value means no group, so that a package can pass it through.
+CONF_WEB_SERVER_SORTING_GROUP_ID = "web_server_sorting_group_id"
+
+
 def expand_entities(entities):
-    """Validator: fills in every entity that is not set to `false`: default name and sub-device."""
+    """Validator: fills in every entity that is not set to `false`: default name, sub-device
+    and web_server sorting group."""
 
     def validator(config):
         config = dict(config)
-        for key, entity in entities.items():
+        group = config.pop(CONF_WEB_SERVER_SORTING_GROUP_ID, None)
+        for weight, (key, entity) in enumerate(entities.items(), start=1):
             value = config.get(key, {} if entity.default else False)
             if value is False:
                 config.pop(key, None)
@@ -134,6 +141,10 @@ def expand_entities(entities):
             value = {CONF_NAME: entity.name, **value}
             if CONF_DEVICE_ID in config:
                 value.setdefault(CONF_DEVICE_ID, config[CONF_DEVICE_ID])
+            if group:
+                value.setdefault(
+                    "web_server", {"sorting_group_id": group, "sorting_weight": weight}
+                )
             config[key] = value
         return config
 

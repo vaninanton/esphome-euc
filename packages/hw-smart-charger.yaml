@@ -16,6 +16,7 @@
 #              later, Home Assistant entity ids and history are tied to it
 # name         device name shown in Home Assistant
 # mac          Bluetooth address of the charger, see docs/guides/find-mac-address.md
+# web_group  optional: id of a web_server sorting group for the entities of this device
 # max_voltage  highest voltage that may ever be set: the full voltage of your largest battery
 #              (cells in series x 4.2 V)
 # max_current  highest current that may ever be set, in amperes: what your battery, its charge
@@ -23,6 +24,7 @@
 # password     only if a password is set on the charger
 
 defaults:
+  web_group: ""
   password: ""
 
 external_components:
@@ -45,6 +47,7 @@ hw_charger:
   - id: ${id}_charger
     ble_client_id: ${id}_ble
     device_id: ${id}
+    web_server_sorting_group_id: ${web_group}
     max_voltage: ${max_voltage}
     max_current: ${max_current}
     password: ${password}
@@ -52,6 +55,7 @@ hw_charger:
 switch:
   # Releases the charger so that a phone app can connect to it.
   - platform: ble_client
+    id: ${id}_connect
     ble_client_id: ${id}_ble
     device_id: ${id}
     name: Connect

@@ -80,6 +80,35 @@ esp32_ble:
   max_connections: 4
 ```
 
+### По желанию: веб-страница самой платы
+
+С компонентом `web_server` плата отдаёт страницу, на которой видны все сущности и ими можно
+управлять. Чтобы разбить страницу по устройствам, объявите по группе на устройство и передайте её
+id в `web_group`:
+
+```yaml
+web_server:
+  version: 3
+  sorting_groups:
+    - id: lynx_group
+      name: "Veteran Lynx"
+
+packages:
+  euc:
+    url: https://github.com/vaninanton/esphome-euc
+    files:
+      - path: packages/leaperkim.yaml
+        vars: {id: lynx, name: "Veteran Lynx", mac: !secret lynx_mac, web_group: lynx_group}
+
+switch:
+  - id: !extend lynx_connect   # переключатель Connect устройства с id «lynx»
+    web_server:
+      sorting_group_id: lynx_group
+```
+
+Любой, кто может открыть эту страницу, может включить зарядку, поэтому задайте `web_server: auth:`,
+если сеть не только ваша.
+
 ## 4. Прошейте плату
 
 Подключите плату по USB и выполните в папке проекта:
