@@ -1,0 +1,94 @@
+# Development configuration: builds the components from this checkout instead of GitHub.
+# Used to validate and compile changes; it is not meant to be flashed.
+
+esphome:
+  name: euc-dev
+  min_version: 2026.12.0
+  devices:
+    - id: lynx
+      name: Veteran Lynx
+      relation: via
+    - id: aero
+      name: Nosfet Aero
+      relation: via
+    - id: charger
+      name: Fast charger
+      relation: via
+    - id: v11
+      name: Inmotion V11
+      relation: via
+    - id: headset_one
+      name: Headset one
+      relation: via
+    - id: headset_two
+      name: Headset two
+      relation: via
+
+esp32:
+  variant: esp32c6
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+logger:
+
+api:
+
+wifi:
+  ssid: example
+  password: example-password
+
+esp32_ble_tracker:
+
+esp32_ble:
+  max_connections: 5
+
+ble_client:
+  - id: lynx_ble
+    mac_address: AA:BB:CC:DD:EE:01
+  - id: aero_ble
+    mac_address: AA:BB:CC:DD:EE:02
+  - id: charger_ble
+    mac_address: AA:BB:CC:DD:EE:03
+  - id: v11_ble
+    mac_address: AA:BB:CC:DD:EE:04
+  - id: fx7_ble
+    mac_address: 02:00:00:00:00:00
+
+euc_leaperkim:
+  - id: lynx_wheel
+    ble_client_id: lynx_ble
+    device_id: lynx
+  - id: aero_wheel
+    ble_client_id: aero_ble
+    device_id: aero
+    beep: false
+    voltage:
+      name: Battery voltage
+
+hw_charger:
+  - id: charger_unit
+    ble_client_id: charger_ble
+    device_id: charger
+    max_voltage: 151.2
+    max_current: 10
+
+euc_inmotion:
+  - id: v11_wheel
+    ble_client_id: v11_ble
+    device_id: v11
+    headlight: {}
+    beep: {}
+
+fodsports_fx7:
+  ble_client_id: fx7_ble
+  headsets:
+    - mac_address: AA:BB:CC:DD:EE:05
+      device_id: headset_one
+    - mac_address: AA:BB:CC:DD:EE:06
+      device_id: headset_two
+      rssi: false

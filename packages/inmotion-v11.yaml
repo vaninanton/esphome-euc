@@ -1,0 +1,43 @@
+# One Inmotion V11. Include once per wheel:
+#
+#   packages:
+#     euc:
+#       url: https://github.com/vaninanton/esphome-euc
+#       files:
+#         - path: packages/inmotion-v11.yaml
+#           vars: {id: v11, name: "Inmotion V11", mac: !secret v11_mac}
+#
+# id    lower-case letters, digits and underscores; unique per device; never change it later,
+#       Home Assistant entity ids and history are tied to it
+# name  device name shown in Home Assistant
+# mac   Bluetooth address of the wheel, see docs/guides/find-mac-address.md
+
+external_components:
+  - source: github://vaninanton/esphome-euc@main
+    components: [euc_core, euc_inmotion]
+
+esphome:
+  devices:
+    - id: ${id}
+      name: ${name}
+      relation: via
+
+esp32_ble_tracker:
+
+ble_client:
+  - id: ${id}_ble
+    mac_address: ${mac}
+
+euc_inmotion:
+  - id: ${id}_wheel
+    ble_client_id: ${id}_ble
+    device_id: ${id}
+
+switch:
+  # Releases the wheel so that a phone app can connect to it.
+  - platform: ble_client
+    ble_client_id: ${id}_ble
+    device_id: ${id}
+    name: Connect
+    icon: mdi:bluetooth-connect
+    entity_category: config

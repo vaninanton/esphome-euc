@@ -1,0 +1,16 @@
+# The part all Fodsports FX7 headsets share: one Bluetooth connection that serves them in turn.
+# Include it once, next to one packages/fodsports-fx7.yaml per headset.
+
+external_components:
+  - source: github://vaninanton/esphome-euc@main
+    components: [euc_core, fodsports_fx7]
+
+esp32_ble_tracker:
+
+ble_client:
+  # The address is a placeholder: the component points the client at whichever headset is due.
+  - id: fx7_ble
+    mac_address: 02:00:00:00:00:00
+
+fodsports_fx7:
+  ble_client_id: fx7_ble

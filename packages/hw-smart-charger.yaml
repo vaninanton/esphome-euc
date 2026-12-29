@@ -1,0 +1,59 @@
+# One GULI HW Smart Charger. Include once per charger:
+#
+#   packages:
+#     euc:
+#       url: https://github.com/vaninanton/esphome-euc
+#       files:
+#         - path: packages/hw-smart-charger.yaml
+#           vars:
+#             id: charger
+#             name: "Fast charger"
+#             mac: !secret charger_mac
+#             max_voltage: 151.2
+#             max_current: 10
+#
+# id           lower-case letters, digits and underscores; unique per device; never change it
+#              later, Home Assistant entity ids and history are tied to it
+# name         device name shown in Home Assistant
+# mac          Bluetooth address of the charger, see docs/guides/find-mac-address.md
+# max_voltage  highest voltage that may ever be set: the full voltage of your largest battery
+#              (cells in series x 4.2 V)
+# max_current  highest current that may ever be set, in amperes: what your battery, its charge
+#              port and the wall socket can take
+# password     only if a password is set on the charger
+
+defaults:
+  password: ""
+
+external_components:
+  - source: github://vaninanton/esphome-euc@main
+    components: [euc_core, hw_charger]
+
+esphome:
+  devices:
+    - id: ${id}
+      name: ${name}
+      relation: via
+
+esp32_ble_tracker:
+
+ble_client:
+  - id: ${id}_ble
+    mac_address: ${mac}
+
+hw_charger:
+  - id: ${id}_charger
+    ble_client_id: ${id}_ble
+    device_id: ${id}
+    max_voltage: ${max_voltage}
+    max_current: ${max_current}
+    password: ${password}
+
+switch:
+  # Releases the charger so that a phone app can connect to it.
+  - platform: ble_client
+    ble_client_id: ${id}_ble
+    device_id: ${id}
+    name: Connect
+    icon: mdi:bluetooth-connect
+    entity_category: config

@@ -1,0 +1,65 @@
+# Finds the Bluetooth addresses of supported devices nearby and prints them to the log.
+# No Wi-Fi or secrets needed: flash over USB and read the log.
+#
+#   esphome run examples/find-mac.yaml
+#
+# Guide: docs/guides/find-mac-address.md
+esphome:
+  name: euc-find-mac
+  min_version: 2026.12.0
+
+esp32:
+  # Set to your board's chip: esp32, esp32c3, esp32c6, esp32s3 ...
+  variant: esp32
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+  on_ble_advertise:
+    - then:
+        - lambda: |-
+            struct Known {
+              const char *prefix;
+              const char *kind;
+            };
+            static const Known KNOWN[] = {
+                {"LK", "Leaperkim / Veteran wheel"},
+                {"NF", "Nosfet wheel"},
+                {"V11", "Inmotion V11"},
+                {"HWCDQBLE", "HW Smart Charger"},
+                {"FODSPORTS", "Fodsports headset"},
+            };
+            std::string name = x.get_name().str();
+            const char *kind = nullptr;
+            for (const auto &k : KNOWN) {
+              if (name.rfind(k.prefix, 0) == 0) {
+                kind = k.kind;
+                break;
+              }
+            }
+            // A renamed charger keeps no recognisable name; it is found by the service it advertises.
+            if (kind == nullptr) {
+              for (const auto &uuid : x.get_service_uuids()) {
+                if (uuid == esp32_ble_tracker::ESPBTUUID::from_uint16(0xFFE1)) {
+                  kind = "HW Smart Charger";
+                  break;
+                }
+              }
+            }
+            if (kind == nullptr)
+              return;
+            // Adverts repeat several times a second: print each address at most once per 15 s.
+            static std::map<uint64_t, uint32_t> last_printed;
+            const uint32_t now = millis();
+            auto it = last_printed.find(x.address_uint64());
+            if (it != last_printed.end() && now - it->second < 15000)
+              return;
+            last_printed[x.address_uint64()] = now;
+            char mac[esp32_ble_tracker::ESPBTDevice::MAC_ADDRESS_PRETTY_BUFFER_SIZE];
+            ESP_LOGI("find_mac", "%s  name=\"%s\"  MAC=%s  RSSI=%d dBm", kind, name.c_str(),
+                     x.address_str_to(mac), x.get_rssi());
