@@ -92,6 +92,24 @@ euc_inmotion:
     beep: {}
 ```
 
+On Leaperkim and Nosfet wheels the `chant` button is such an entity: it beeps the football chant
+rhythm (two, three, four, two) in short quiet beeps.
+
+### Optional: set the wheel's clock
+
+A Leaperkim or Nosfet wheel stamps its event log with its own clock. Give the wheel a time source
+and the board sets that clock once after each connection:
+
+```yaml
+time:
+  - platform: homeassistant
+    id: ha_time
+
+euc_leaperkim:
+  - id: !extend lynx_euc
+    time_id: ha_time
+```
+
 ### Optional: the board's own web page
 
 With the `web_server` component the board serves a page that shows and operates every entity. To

@@ -129,6 +129,19 @@ struct Command {
 Command build_headlight(bool on, bool legacy_pair);
 Command build_trip_reset(bool legacy_pair);
 Command build_beep(bool legacy_pair);
+/// Sets the wheel's clock, which timestamps its event log. The fields are local time in the given
+/// zone; `year` is the full year. Returns an empty command for a year outside 2000-2099 or a zone
+/// outside -12..+12 hours.
+Command build_time_sync(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second,
+                        int8_t zone_hours);
+/// A frame that changes nothing and only plays the confirmation sound of byte 5. `duration` and
+/// `volume` are 1-9. Returns an empty command outside that range.
+Command build_tone(uint8_t duration, uint8_t volume);
+
+/// Pauses in milliseconds between the starts of the tones of the football chant rhythm:
+/// two beats, three, four, two.
+constexpr uint16_t CHANT_GAPS_MS[] = {700, 700, 350, 350, 700, 350, 350, 350, 350, 700};
+constexpr size_t CHANT_TONES = sizeof(CHANT_GAPS_MS) / sizeof(CHANT_GAPS_MS[0]) + 1;
 /// `value` is tenths of a volt above the charge base; the caller keeps it inside the range of the
 /// model. Returns an empty command above 120, the largest value any model accepts.
 Command build_charge_limit(uint8_t value);

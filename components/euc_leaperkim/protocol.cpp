@@ -54,14 +54,14 @@ void append_setting(Command *cmd, bool legacy, uint8_t command, uint8_t category
   append_crc(cmd, start);
 }
 
-// Charge limit ranges: the wheel limits the voltage itself (147.0-151.6 V on Lynx, 121.5-126.9 V
-// on Aero and Xeno) and ignores a request far above its range.
+// Charge limit ranges: the wheel limits the voltage itself (147.0-151.6 V on Lynx, 145.8-152.2 V
+// on Lynx S, 121.5-126.9 V on Aero and Xeno) and ignores a request far above its range.
 constexpr Model MODELS[] = {
     {0, "Sherman", 24, 0, 0, 120},      {1, "Sherman", 24, 0, 0, 120},
     {2, "Abrams", 24, 0, 0, 120},       {3, "Sherman S", 24, 0, 0, 120},
     {4, "Patton", 30, 0, 0, 120},       {5, "Lynx", 36, 145, 20, 66},
     {6, "Sherman L", 36, 145, 0, 120},  {7, "Patton S", 30, 0, 0, 120},
-    {8, "Oryx", 42, 0, 0, 120},         {9, "Lynx S", 36, 145, 0, 120},
+    {8, "Oryx", 42, 0, 0, 120},         {9, "Lynx S", 36, 145, 8, 72},
     {42, "Nosfet Apex", 36, 0, 0, 120}, {43, "Nosfet Aero", 30, 121, 5, 59},
     {44, "Nosfet Aeon", 36, 0, 0, 120}, {45, "Nosfet Xeno", 30, 121, 5, 59},
 };
@@ -294,6 +294,29 @@ Command build_beep(bool legacy_pair) {
   if (legacy_pair)
     append_setting(&cmd, true, 0x00, 0, 2, 1);
   append_setting(&cmd, false, 0x00, 0x00, 2, 1);
+  return cmd;
+}
+
+Command build_time_sync(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second,
+                        int8_t zone_hours) {
+  Command cmd{};
+  if (year < 2000 || year > 2099 || zone_hours < -12 || zone_hours > 12)
+    return cmd;
+  const uint8_t frame[] = {0x4C, 0x64, 0x41, 0x70, 0x12, 0x00, 0x05, static_cast<uint8_t>(year - 2000),
+                           month, day, hour, minute, second, static_cast<uint8_t>(zone_hours)};
+  std::memcpy(cmd.data.data(), frame, sizeof(frame));
+  cmd.len = sizeof(frame);
+  append_crc(&cmd, 0);
+  return cmd;
+}
+
+Command build_tone(uint8_t duration, uint8_t volume) {
+  Command cmd{};
+  if (duration < 1 || duration > 9 || volume < 1 || volume > 9)
+    return cmd;
+  // The frame is addressed to the beep slot and carries "leave unchanged" there: firmware that
+  // read the value differently could only beep.
+  append_setting(&cmd, false, static_cast<uint8_t>(duration * 10 + volume), 0x00, 2, NOT_SUPPORTED);
   return cmd;
 }
 

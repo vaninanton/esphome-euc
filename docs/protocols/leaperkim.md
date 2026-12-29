@@ -20,10 +20,10 @@ Everything else is known only from other sources:
 | Source | What it contributes |
 |---|---|
 | Live capture of the official app talking to a Lynx S (model 9), published by EUC Planet | Beep, tilt-back speed, alarm speed, pedal angle, pedal hardness, PWM limit command frames |
-| Official Leaperkim Android app v1.4.8 (as documented by FreeWheel) | Command set, settings page, lock/password, time sync, SoC tables, model table |
+| Official Leaperkim Android app 1.4.1, 1.4.7 and 1.4.8 (static analysis, and FreeWheel's write-up of 1.4.8) | Command set, settings page, lock/password, time sync, SoC tables, model table |
 | Nosfet Android app 2.x (static analysis) | Field names, extra page fields, category byte, Nosfet command forms |
 | WheelLog and its ports (wheeltalk, EUC Planet) | Frame reassembly, common payload, legacy ASCII commands, older models |
-| Vendor firmware images: Lynx 005.0.13, Aero 502.0.07, Xeno 504.0.05 (static analysis) | Command parsing, value tables, acknowledgement, telemetry builder, text commands |
+| Vendor firmware images: Lynx 005.0.13, Lynx S 009.0.04, Aero 502.0.07, Xeno 504.0.05 (static analysis) | Command parsing, value tables, acknowledgement, telemetry builder, text commands |
 
 Sherman, Abrams, Sherman S, Patton, Patton S, Sherman L, Oryx, Lynx S, Nosfet Apex and Nosfet Aeon have
 not been tested by this project.
@@ -115,7 +115,7 @@ Present in every frame.
 | 12 | u32 word-swapped | Total distance | m | ✅ |
 | 16 | s16 | Phase (motor) current | ÷10 → A; positive while braking, by the brake light rule (section 6.7) ▣ | ☑ |
 | 18 | s16 | Temperature of the IMU (MPU6050) board | ÷100 → °C. WheelLog calls it MOSFET temperature; the power stage is at live `[59]` | ✅ value, ▣ sensor |
-| 20 | u16 | Auto-off timer | s; `900 − idle seconds` ▣, so 900 means the timer is not running | ✅ |
+| 20 | u16 | Auto-off timer | s; `900 − idle seconds` on Lynx, `1200 − idle seconds` on Aero ▣, so the full value means the timer is not running. See below | ✅ |
 | 22 | u8 | Command acknowledgement countdown, section 8.2; `0x00` otherwise | — | ▣ |
 | 23 | u8 | Charging flag | `0x01` = charger connected; only 0 and 1 occur. Set from the level on the charge sense input while the wheel is nearly still, not from current ▣ | ✅ |
 | 24 | u16 | Alarm speed | ÷10 → km/h | ☑ |
@@ -157,6 +157,11 @@ shown to the user should be the 24-bit one, because it is the one the vendor pub
 | Lynx and Xeno firmware ▣ | `100 + pedal hardness in percent`; the three fixed modes are not used |
 | Aero firmware ▣ | Constant `0x80` |
 
+**Auto-off timer `[20]`.** On Aero 502.0.07 ▣ the idle counter restarts when the wheel is rocked
+(gyroscope rate above a threshold), when the motor turns, while the charger is connected
+(`[23]` = 1) and when the headlight button is pressed. No command restarts it. The wheel switches
+off when the counter runs out ✅ (Aero 502.0.06).
+
 **Derived values** used by the official app ◻: `battery current ≈ phase current × PWM / 100`,
 `power = battery current × voltage`.
 
@@ -164,10 +169,10 @@ shown to the user should be the 24-bit one, because it is the one the vendor pub
 
 | Offset | Type | Field | Scale | St. |
 |---:|---|---|---|:---:|
-| 36 | u8 | Not decoded; `0x80` on Aero and Lynx ▣ | — | ❓ |
-| 37 | u8 | Battery temperature state; `0xC8` seen on Aero, meaning unknown. The official app reads `[36..37]` as one s16 "battery temp mode" | — | ❓ |
+| 36 | u8 | Unused: `0x80` on Aero ✅ and Lynx ▣ | — | ▣ |
+| 37 | u8 | The official app reads `[36..37]` as one s16 "battery temp mode" ◻. Aero sends the constant `0xC8` ✅; its firmware never writes another value ▣ | — | ▣ |
 | 38 | s16 | Battery (bus) current, computed by the controller; not the charge current | ÷10 → A | ◻ ▣ |
-| 40..45 | u8 | Not decoded; `0x80` on Aero and Lynx ▣ | — | ❓ |
+| 40..45 | u8 | Unused: `0x80` on Aero ✅ and Lynx ▣ | — | ▣ |
 
 ### "Not supported" markers
 
@@ -208,13 +213,13 @@ from an expected frame size: the sizes differ between models.
 | Offset | Type | Field | Scale | St. |
 |---:|---|---|---|:---:|
 | 47 | u24 | Wheel uptime | s; increments on Aero | ◻ |
-| 50 | u8 | Log index | — | ◻ |
+| 50 | u8 | Log index ◻; Aero sends `0xFF` in `[50..54]` ✅ | — | ◻ |
 | 55 | u8 | Telemetry rate in tenths of a frame per second (table 0, n = 3); 50 after power-on, which is also the maximum | — | ▣ |
-| 56 | u8 | Battery link state | not decoded | ❓ |
+| 56 | u8 | Battery link state ◻; the constant `0x11` on Aero ✅ ▣ | — | ◻ |
 | 57 | s16 | Roll angle | ÷100 → ° | ◻ ▣ |
 | 59 | s16 | Controller (MOSFET) temperature | ÷100 → °C | ✅ |
 | 61 | s16 | Temperature, probably of the CPU chip | ÷100 → °C | ◻ |
-| 63 | s16 | Charge current | Probably ÷10 → A, negative while charging ▣ ◻; unconfirmed | ❓ |
+| 63 | s16 | Charge current from the wheel's own sensor on the charge input | Probably ÷10 → A, negative while charging ▣ ◻; unconfirmed, see the notes | ❓ |
 | 65 | s16 | Peak phase current | ÷10 → A | ◻ |
 | 67 | s16 | Pedal angle offset in effect; moves gradually towards the setting | ÷100 → ° | ◻ ▣ |
 | 69 | s16 | Left pack current | ÷100 → A | ✅ value, ❓ sign |
@@ -225,9 +230,13 @@ Notes:
 - Charge current `[63]`: a raw value between −512 and −257 was seen on Aero while charging. That is
   −51…−26 A at ÷10 and −5.1…−2.6 A at ÷100; the latter matches an ordinary charger. The firmware
   prints the value with one decimal and trips a protection below −250 on Lynx and −150 on Aero ▣,
-  which points to ÷10 and does not fit the recorded values.
-- Pack currents: the official app displays the absolute value. The raw sign convention (which
-  direction is charging) is not documented by any source.
+  which points to ÷10 and does not fit the recorded values. On Aero the value is the ADC reading
+  of the charge input minus a stored zero offset, scaled by 242 / 256 and averaged ▣. With no
+  charger an Aero reads about 420 ✅, so the zero offset of that wheel is not calibrated and the
+  absolute value cannot be trusted.
+- Pack currents: the official app displays the absolute value. The wheel forwards the current
+  reported by each battery board unchanged ▣ (Aero), so the sign convention is the board's and is
+  not documented by any source.
 - The official app is described as reading the right pack current from `[69]` on page `0x04` and from
   `[71]` on page `0x00` ◻. On Lynx and Aero both pages carry left at `[69]` and right at `[71]` ✅.
 - There is no headlight state on this page; it is in settings `[47]` and in page `0x01` `[49]`.
@@ -247,7 +256,15 @@ Notes:
 Lynx 005.0.13 sends `0x80` in the cell count, the USB fields and the lock state: it has no lock or
 password ▣. Aero and Xeno send the constant 30 as the cell count on both pages ▣. A headlight
 switched on by a binary command reads as 3 on Aero and Xeno, here and in settings `[47]` ▣: any
-value other than 0 and `0x80` means "on".
+value other than 0 and `0x80` means "on". On Aero the byte is the headlight mode: the button on the wheel
+steps it through 1, 2, 3 and back to 0, and both fields follow within a few seconds ✅ (Aero
+502.0.06). The modes are 1 = low, 2 = medium, 3 = high (owner's observation). In the firmware ▣ the
+lamp duty is 20, 60 or 110 out of 255 at rest and rises with speed above 3 km/h in every mode,
+reaching full brightness at roughly 35, 29 and 23 km/h. With the automatic headlight enabled in the
+wheel's menu, the wheel switches to mode 3 in the dark and back to 0 in daylight until the button
+is used. A binary headlight command accepts only 0 and 1 and selects mode 0 or 3 ▣. Switching the
+daytime running lights changes neither field ✅; their flag is not sent in any page and no command
+sets it ▣.
 
 Lock state bits (`0x05`, `[51]`) ◻:
 
@@ -265,7 +282,7 @@ Lock state bits (`0x05`, `[51]`) ◻:
 |---:|:---:|---|---|---|:---:|
 | 47 | `0x02` | u8 | Side-tilt cut-off angle | ° | ◻ |
 | 48 | `0x02` | u8 | High-speed mode; `0x80` on Aero / Xeno ▣ | 0 / 1 | ◻ |
-| 49 | `0x02` | u8 | Low-speed mode; `0x80` on Aero / Xeno ▣ | 0 / 1 | ◻ |
+| 49 | `0x02` | u8 | Low-voltage mode; `0x80` on Aero / Xeno ▣ | 0 / 1 | ◻ |
 | 50 | `0x02` | u8 | State of charge computed by the wheel, 0–100. Sent by Aero and Xeno; `0x80` = not supported, as on Lynx ▣ | % | ◻ ▣ |
 | 53 + 2i | both | u16 | Cell `16 + i` voltage, `i = 0..14` | ÷1000 → V | ✅ |
 
@@ -276,7 +293,22 @@ Lock state bits (`0x05`, `[51]`) ◻:
 | 47 + 2i | s16 | Temperature sensor `1 + i`, `i = 0..5` | ÷100 → °C | ✅ |
 | 59 + 2i | u16 | Cell `31 + i` voltage, `i = 0..5` | ÷1000 → V | ✅ |
 | 71 + 2i | u16 | Cell `37 + i` voltage, as far as the frame extends | ÷1000 → V | ◻ |
-| 94 | u8 | Changes slowly (18…39 seen); possibly an ambient temperature | — | ❓ |
+
+On Aero the 18 slots after the temperatures are not all cells ▣ ✅ (502.0.06). The battery board
+reports 36 cell slots; the frame continues with other fields of the wheel's battery record:
+
+| Slot | Offset | Content | St. |
+|---:|---:|---|:---:|
+| 31–36 | 59..70 | Cell slots, zero on a 30-cell pack | ✅ |
+| 37 | 71 | Highest cell voltage of the pack, mV | ✅ |
+| 38 | 73 | Lowest cell voltage of the pack, mV | ✅ |
+| 39–40, 45–46 | 75..78, 87..90 | Zero | ✅ |
+| 41–42 | 79..82 | 24-bit counter from the battery board, low word first; only grows. Possibly discharged capacity in 0.01 Ah | ❓ |
+| 43–44 | 83..86 | Battery board clock, s, low word first | ▣ |
+| 47 | 91 | u16 from the battery board, stable (186…193 seen); possibly a cycle count or a board temperature | ❓ |
+| 48 | 93 | s16 from the battery board, noisy, opposite signs on the two packs (−13…+20 seen); possibly a small current | ❓ |
+
+The wheel only forwards slots 41–42, 47 and 48; their meaning is defined by the battery board.
 
 A 99-byte frame has room for cells 31–48. The official app reads cells up to number 120 from this page
 when the frame is long enough ◻. Slots beyond the pack's cell count are padding.
@@ -301,23 +333,29 @@ write command (section 8). `0x80` means the wheel does not support the setting.
 | 57 | 10 | Transport mode | 0 / 1 | ◻ |
 | 58 | 11 | Display unit | 0 = km, 1 = miles | ◻ |
 | 59 | 12 | Voltage correction | signed, −15…+15, tenths of a volt | ◻ |
-| 60 | 13 | Low-speed mode (the official app calls it low-voltage mode); always `0x80` on Aero / Xeno ▣ | 0 / 1 | ✅ |
+| 60 | 13 | Low-voltage mode, see below (the Nosfet app calls it low-speed mode); always `0x80` on Aero / Xeno ▣ | 0 / 1 | ✅ |
 | 61 | 14 | High-speed mode; always `0x80` on Aero / Xeno ▣ | 0 / 1 | ✅ |
 | 62 | 15 | Side-tilt cut-off angle | 35–75 ° | ✅ |
 | 63 | 16 | Key tone volume | 0–100 % | ◻ |
-| 64 | 17 | Max charge voltage, tenths of a volt above the base | 20–66 on Lynx, 5–59 on Aero / Xeno ▣ | ✅ |
-| 65 | 18 | Charge voltage base | V; see below | ❓ |
+| 64 | 17 | Max charge voltage, tenths of a volt above the base | 20–66 on Lynx, 8–72 on Lynx S, 5–59 on Aero / Xeno ▣ | ✅ |
+| 65 | 18 | Charge voltage base | V; see below | ◻ ▣ |
 | 66 | 19 | Acceleration assist | 0–100 % | ✅ value |
-| 67 | 20 | Reserved | — | ❓ |
-| 68 | 21 | Sprint intensity (Nosfet app) / acceleration reduction (official app); in the Aero / Xeno firmware probably the rear light mode at power-on ▣ | 0–100 | ❓ |
-| 69 | 22 | Over-voltage alert (Nosfet app) / brake pressure alarm (official app) | 80–125 % | ❓ name |
-| 70 | 23 | Reserved | — | ❓ |
+| 67 | 20 | Reserved; `0x80` on Aero ✅ | — | ◻ |
+| 68 | 21 | "Accelerometer reduction" in the official app; "Sprint Intensity" in the Nosfet app, whose internal name for it is "crazy level" ◻. In the Aero firmware it scales down how strongly the accelerometer corrects the tilt estimate (attitude filter gains 0.5 → 0.3 and 3·10⁻⁶ → 1.6·10⁻⁶ over 0–100) ▣. Changes how the wheel rides | 0–100 | ▣ |
+| 69 | 22 | Over-voltage alert (Nosfet app) / brake pressure alarm (official app); `0x80` on Aero ✅ | 80–125 % | ❓ name |
+| 70 | 23 | Reserved; `0x80` on Aero ✅ | — | ◻ |
+
+**Low-voltage mode** (field 13) is a "limp home" mode: the wheel lets the battery discharge
+somewhat deeper than usual and sounds its low-battery warnings much less often ✅ (owner's
+experience on Lynx).
 
 `charge limit [V] = base + [64] / 10`. The byte at `[64]` is the same byte that the charge-limit command
 writes. `[63]` is unrelated to voltage.
 
-Charge voltage base `[65]` ❓: this project recorded 145 on Lynx, while the Lynx 005.0.13 firmware
-sends `0x80` there and keeps 145 as a constant inside its own calculation ▣. The Aero 502.0.07 and
+Charge voltage base `[65]`: the official app reads this byte as the base and takes 145 when it is
+`0x80` ◻. The Lynx 005.0.13 firmware sends `0x80` there and keeps 145 as a constant inside its
+own calculation ▣, while this project recorded 145 on Lynx ❓. Lynx S 009.0.04 sends the
+constant 145 ▣. The Aero 502.0.07 and
 Xeno 504.0.05 images send the constant 121 ▣. A client takes the byte when it is a plausible
 voltage and the model table (section 7) when it is `0x00` or `0x80`; both readings then give the
 same base.
@@ -325,8 +363,9 @@ same base.
 For fields 5–7 the Nosfet app states that a value above the allowed range is replaced by the maximum
 and switches the function off ◻.
 
-The official app shows field 12 as a "volume" percentage in FreeWheel's write-up; the Nosfet app labels
-it as a correction that aligns the controller's voltage reading with the real pack voltage ❓.
+The official app calls field 12 a voltage adjustment and shows it as −1.5…+1.5 with a percent
+sign ◻; the Nosfet app labels it as a correction that aligns the controller's voltage reading with
+the real pack voltage ◻.
 
 ### 6.6 Other pages
 
@@ -364,7 +403,7 @@ Read from the Lynx 005.0.13 firmware ▣.
 | 6 | Sherman L | 36 | 151.2 V | 145 by default | ◻ |
 | 7 | Patton S | 30 | 126.0 V | ❓ | ◻ |
 | 8 | Oryx | 42 | 176.4 V | ❓ | ◻ |
-| 9 | Lynx S | 36 | 151.2 V | 145 by default | ☑ model, ◻ base |
+| 9 | Lynx S | 36 | 151.2 V | 145 | ☑ model, ▣ base |
 | 42 | Nosfet Apex | 36 | 151.2 V | ❓ | ◻ |
 | 43 | Nosfet Aero | 30 | 126.0 V | 121 | ✅ |
 | 44 | Nosfet Aeon | 36 | 151.2 V | ❓ | ◻ |
@@ -373,7 +412,7 @@ Read from the Lynx 005.0.13 firmware ▣.
 - Full voltage is `cells × 4.2 V`.
 - The series cell count is also on the wire: byte `[52]` of pages `0x01` / `0x05` ◻. Prefer it over
   the table when present; Lynx sends `0x80` there ▣.
-- Charge limit range ▣: 147.0–151.6 V on Lynx, 121.5–126.9 V on Aero and Xeno (section 8.2).
+- Charge limit range ▣: 147.0–151.6 V on Lynx, 145.8–152.2 V on Lynx S, 121.5–126.9 V on Aero and Xeno (section 8.2).
 - Nosfet's own model codes are 501 → Apex, 502 → Aero, 503 → Aeon, 504 → Xeno: the first three
   digits of the 24-bit version (section 5) ☑ for Aero and Xeno, ◻ for the other two.
 
@@ -420,6 +459,11 @@ So the `LdAp` frame alone works on all three, and a pair makes Lynx act twice: h
 headlight, but a beep may start again and the confirmation sound of byte 5 plays for each frame.
 A client sends only the `LdAp` frame to these wheels. Older firmware is different: the official app
 sends only the `LkAp` half to Patton ◻.
+
+**Sound only.** A frame whose data bytes are all `0x80` changes nothing and still plays the
+confirmation sound of byte 5 ▣, so a series of such frames makes a rhythm of beeps of one pitch
+✅ (Aero 502.0.06). Frames 250 ms apart do not keep a steady rhythm; 350 ms is the shortest step in
+use. How the volume digit relates to the volume settings is unknown ❓.
 
 **Padding.** Unused data bytes must be `0x80`, never `0x00`: on Aero and Xeno, table 0 accepts
 values 0–9 for pedal hardness (n = 0) and stores them as −10…−1 % ▣.
@@ -488,11 +532,30 @@ Aero 502.0.07 and Xeno 504.0.05 differ from these tables as follows ▣:
 - n = 21 accepts 0–100 and reads back at settings `[68]`.
 - Table `0x44` has a different layout; its bytes are not interchangeable with Lynx.
 
+Lynx S 009.0.04 differs from the Lynx tables as follows ▣:
+
+- The image has no `LkAp` marker: only `LdAp` frames are recognised.
+- Table 0 has no n = 6 and no n = 7 (rear light strip). Byte 6 values `0x01` and `0x09` do nothing,
+  so trip reset exists only as table 2, n = 1.
+- Table 0, n = 0 accepts 0–9 and stores them as pedal hardness −10…−1 %, as on Aero and Xeno:
+  padding must be `0x80`.
+- PWM limit accepts 30–100, above 95 = off.
+- A headlight switched on by a command reads as 2, in settings `[47]` and on page `0x01` `[49]`.
+- n = 17 accepts 0–120 and clamps the result to 145.80–152.28 V.
+- n = 21 accepts 0–100 and reads back at settings `[68]`; n = 22 is not handled and `[69]` is `0x80`.
+- The clock frame carries the lock and password fields (section 8.5), and the lock state is sent
+  on page `0x05` `[51]`.
+- Page `0x02` `[50]` carries the state of charge computed by the wheel.
+- Page `0x23` is a text record with the model name, system voltage and picture address.
+- The confirmation sound of byte 5 lasts `50 × tens` units (25 when the tens digit is 0) at volume
+  `100 × units` on a scale of about 1000.
+
 **Charge limit** ▣: the wheel adds `value / 10` to its base and then limits the result.
 
 | Firmware | Base | Accepted values | Result limited to | Effective values |
 |---|---:|---|---|---|
 | Lynx 005.0.13 | 145 V | 0–70; 71 and above are skipped | 147.0–151.6 V | 20–66 |
+| Lynx S 009.0.04 | 145 V | 0–120; above are skipped | 145.80–152.28 V | 8–72 |
 | Aero 502.0.07, Xeno 504.0.05 | 121 V | 0–120; above are skipped | 121.5–126.9 V | 5–59 |
 
 A skipped value leaves the setting unchanged and gives no error.
@@ -507,6 +570,9 @@ the readback field.
 ### 8.3 Command table
 
 "Pair" = `LkAp` frame followed by `LdAp` frame. Value byte = absolute offset of the value.
+The official app sends a pair as one write of both frames, and only the `LkAp` half when the
+version starts with `004` (Patton). Its version 1.4.1 has no `LdAp` forms of the table 0
+commands and sends the `LkAp` frame alone ◻.
 
 | `LEN` | `CMD` | `CAT` | n | Value byte | Function | Value range | Form | St. |
 |:---:|:---:|:---:|---:|---:|---|---|---|:---:|
@@ -515,8 +581,8 @@ the readback field.
 | `0x0D` | `00` | `02` | 1 | 8 | Trip reset | 1 | Pair; the `LkAp` half is 7 bytes with the value at byte 6 | ✅ Lynx |
 | `0x0E` | `00` | `00` | 2 | 9 | Beep | 1 | Pair; `LdAp` half required | ☑ Lynx S |
 | `0x0F` | `01` | `02` | 3 | 10 | Pedal hardness | 0–100 | `LdAp` | ☑ Lynx S |
-| `0x10` | `01` | `00` | 4 | 11 | Pedal angle adjustment | signed tenths of a degree, −80…+80 | `LkAp` captured; official app described as `LdAp` only | ☑ Lynx S, ❓ form |
-| `0x11` | `01` | `00` | 5 | 12 | Alarm speed | km/h | `LkAp` captured | ☑ Lynx S, ❓ form |
+| `0x10` | `01` | `00` | 4 | 11 | Pedal angle adjustment | signed tenths of a degree, −80…+80 | Pair | ☑ Lynx S `LkAp` half, ◻ pair |
+| `0x11` | `01` | `00` | 5 | 12 | Alarm speed | km/h | Pair | ☑ Lynx S `LkAp` half, ◻ pair |
 | `0x11` | `01` | `02` | 5 | 12 | Tilt-back speed | km/h | `LdAp` | ☑ Lynx S |
 | `0x12` | `01` | `02` | 6 | 13 | PWM tilt-back limit | 30–100 % | `LdAp` | ☑ Lynx S |
 | `0x14` | `01` | `02` | 8 | 15 | Display backlight | 0–100 % | `LdAp` | ◻ |
@@ -527,7 +593,7 @@ the readback field.
 | `0x16` | `01` | `02` | 10 | 17 | Transport mode | 0 / 1 | `LdAp` | ◻ |
 | `0x17` | `01` | `02` | 11 | 18 | Display unit | 0 = km, 1 = miles | `LdAp` | ◻ |
 | `0x18` | `01` | `02` | 12 | 19 | Voltage correction | signed, −15…+15 | `LdAp` | ◻ |
-| `0x19` | `01` | `02` | 13 | 20 | Low-speed (low-voltage) mode | 0 / 1 | `LdAp` | ◻ |
+| `0x19` | `01` | `02` | 13 | 20 | Low-voltage mode | 0 / 1 | `LdAp` | ◻ |
 | `0x1A` | `01` | `02` | 14 | 21 | High-speed mode | 0 / 1 | `LdAp` | ◻ |
 | `0x1C` | `01` | `02` | 16 | 23 | Key tone volume | 0–100 % | `LdAp` | ◻ |
 | `0x1D` | `01` | `02` | 17 | 24 | Max charge voltage | `(V − base) × 10`, range per model (section 8.2) | `LdAp` only | ✅ Lynx, Aero |
@@ -586,7 +652,7 @@ assert ldap_setting(17, 20).hex(" ").endswith("14 58 9d fc 0e")
 
 | Command | Layout | St. |
 |---|---|:---:|
-| Time sync | `4C 64 41 70 12 00 05` · year − 2000 · month · day · hour · minute · second · time zone in whole hours · CRC32 | ◻ |
+| Time sync | `4C 64 41 70 12 00 05` · year − 2000 · month · day · hour · minute · second · time zone in whole hours · CRC32 | ✅ Aero |
 | Lock / password | `4C 64 41 70 19 00 05` · the same 7 time bytes · current password (u24) · action · new password (u24) · CRC32 | ◻ |
 
 Password: a 6-digit decimal number stored as a big-endian u24. Actions: 0 = unlock, 1 = lock,
@@ -595,6 +661,13 @@ reported in the lock state byte (section 6.2).
 
 The official app sends the time sync once per connection when the first telemetry arrives, and repeats
 it 2 s later ◻. The wheel uses the clock to timestamp its event log. Telemetry does not depend on it ✅.
+
+The fields are local time; the wheel keeps Unix time in UTC and subtracts the zone ✅. Aero 502.0.06
+applies a single frame at once and records a `SetTime` event with the fields it received ✅. Its
+clock had gained 110 s in 78 days.
+
+The controller has no clock of its own while switched off: at power-on it takes the last stored
+time and adds the seconds counted meanwhile by the battery board ▣ (Aero).
 
 Lynx 005.0.13 applies the time when the left battery has reported its own clock and the two differ
 by more than an hour; otherwise only every tenth time sync takes effect. It does not read the bytes
@@ -610,7 +683,7 @@ two consecutive frames shorter than 47 bytes ◻.
 | `b` | Beep (model id < 3) | ☑ |
 | `SetLightON` / `SetLightOFF` | Headlight; on Lynx the same lamp as the binary command ▣ | ☑ old models, ▣ Lynx |
 | `SETs` / `SETm` / `SETh` | Pedals soft / medium / hard | ☑ old models |
-| `CLEARMETER` | Trip reset. This project saw Lynx 5.0.13 ignore it, yet its firmware has the handler and it calls the same function as the binary command ▣ | ☑ old models, ❓ Lynx |
+| `CLEARMETER` | Trip reset. The official app sends it only in the ASCII mode described above, and the binary pair otherwise ◻. This project saw Lynx 5.0.13 ignore it, yet its firmware has the handler and it calls the same function as the binary command ▣ | ☑ old models, ❓ Lynx |
 | `AT+RINTOPRO` | Reboots into the firmware-update bootloader. **Never send** (section 11) | ◻ ▣ |
 | `AT+RSYSRST` | Reboots the controller. **Never send** | ▣ |
 | `AT+RINTOCALMODE`, `AT+MotoCOffst` | Gyroscope and motor current sensor calibration. **Never send** | ▣ |
@@ -644,7 +717,7 @@ Disputed on Nosfet ❓:
 
 | Item | Reading A | Reading B |
 |---|---|---|
-| Settings `[65]` | Nosfet app: charge voltage base, with raw `0x80` displayed as 145 V; the Aero and Xeno images send the constant 121 ▣ | FreeWheel: brake pressure alarm; on Leaperkim that alarm is at `[69]` |
+| Settings `[65]` | Nosfet app and official app: charge voltage base, with raw `0x80` taken as 145 V; the Aero and Xeno images send the constant 121 ▣ | FreeWheel: brake pressure alarm; the official app reads that alarm at `[69]` |
 | Settings `[69]` | Nosfet app: over-voltage alert, 80–125 % | FreeWheel (Leaperkim): brake pressure alarm, 80–125 % |
 | Common `[31]` | Nosfet app: pedal hardness 0–100 % | Another client: `0x80` padding on Nosfet firmware |
 | `CMD` byte | Nosfet app writes settings with `0x10` | Leaperkim frames with `0x01` are accepted by Aero ✅; on Lynx the byte only selects the confirmation sound ▣ |
@@ -676,7 +749,8 @@ tables for every class ◻:
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | SoC % | 0 | 13 | 25 | 38 | 50 | 63 | 75 | 87 | 100 |
 
-The fallback reaches 100 % at 4.167 V/cell while the tables reach it at 4.125 V/cell ❓.
+The fallback reaches 100 % at 4.167 V/cell while the tables reach it at 4.125 V/cell: the app
+uses the fallback only for a hardware version missing from its model table ◻.
 
 Naive versus factory on a 36S pack:
 
@@ -706,7 +780,7 @@ permanently connected must be conservative.
 | Gyroscope calibration (`LEN 0x15`, or settings field 9) | Switches the motor off and rewrites the level reference. A rider on the wheel falls; a wrong reference makes the wheel unrideable |
 | Any frame with value index 18 (`LEN 0x1E`) | Overwrites the charge voltage base on Leaperkim wheels; meaning on Nosfet is disputed |
 | Frames with unknown `LEN` / `CAT` / index combinations, and fuzzing of any kind | The value tables are only partly known, and power off and calibration differ from harmless settings by one byte |
-| Firmware-update traffic | Out of scope for a telemetry bridge |
+| Firmware-update traffic | Out of scope for a telemetry bridge. The official app streams the image as raw bytes with no framing, acknowledgement or checksum of its own ◻, so nothing on the client side protects an interrupted or wrong transfer |
 
 ### Experimental — app-derived only, keep disabled by default
 
@@ -715,7 +789,7 @@ permanently connected must be conservative.
 | Power off (`LEN 0x16`, value at byte 16) | Shuts the wheel down after about 10 s. Fatal while riding. Shares its frame length with side-tilt angle and transport mode |
 | Lock / password (`LEN 0x19`, `CAT 0x05`) | A wrong layout or a lost password can leave the wheel locked |
 | Transport mode | Prevents the wheel from starting |
-| Ride-affecting settings: pedal hardness and angle, tilt-back and alarm speed, PWM limit, side-tilt angle, high / low-speed mode, acceleration assist, sprint intensity, voltage correction | Change how the wheel behaves under the rider. Offer them only when the wheel is stationary, and never automate them |
+| Ride-affecting settings: pedal hardness and angle, tilt-back and alarm speed, PWM limit, side-tilt angle, high-speed and low-voltage mode, acceleration assist, sprint intensity, voltage correction | Change how the wheel behaves under the rider. Offer them only when the wheel is stationary, and never automate them |
 
 ### Considered safe
 
@@ -749,7 +823,7 @@ Telemetry:
 - [ ] Page `0x02` `[50]`: does it track the wheel's own display? Is it `0x80` on any firmware?
 - [ ] Pages `0x01` / `0x05` `[52]`: 36 on Lynx and 30 on Aero / Xeno?
 - [ ] Page `0x05` `[51]`: lock bitfield values with no password set.
-- [ ] Pages `0x03` / `0x07` `[94]` and the unused cell slots: content.
+- [ ] Pages `0x03` / `0x07` on Aero, slots 41–42, 47 and 48: record them through a full charge to tell a counter from a temperature and a current.
 - [ ] Common `[36]`, `[37]`, `[40..45]`: values on Lynx (only Aero is recorded).
 - [ ] Firmware version of the Xeno, and the 24-bit version of the Aero (expected `502.0.06`).
 - [ ] Do any wheels send pages `0x20`, `0x21`, `0x23` without being asked?
@@ -758,10 +832,12 @@ Commands:
 
 - [ ] `LdAp` frame alone for headlight, trip reset and beep on Lynx, Aero and Xeno.
 - [ ] Headlight on Aero / Xeno: does `[47]` read 3 after a binary command?
+- [ ] Headlight modes on Xeno: same as Aero?
+- [ ] Sound-only frame on Lynx and Xeno; how loud is volume digit 1 against the key tone volume setting?
 - [ ] Headlight with byte 5 = `0x00` and `0x01`: is the confirmation sound heard only for the second?
 - [ ] Charge limit on Lynx: does value 10 read back as 20 (147.0 V), and does value 80 leave the setting unchanged? Range on Aero and Xeno.
 - [ ] `CLEARMETER` on Lynx: does it reset the trip?
-- [ ] Time sync: any visible effect?
+- [ ] Time sync on Lynx and Xeno: does a single frame take effect?
 - [ ] Largest MTU the wheel grants, and whether a full frame then arrives in one notification.
 
 ## 13. Sources

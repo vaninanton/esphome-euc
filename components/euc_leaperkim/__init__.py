@@ -6,7 +6,7 @@ the entity out.
 """
 
 import esphome.codegen as cg
-from esphome.components import ble_client, button, number, switch
+from esphome.components import ble_client, button, number, switch, time
 from esphome.components.euc_core import (
     ENTITY_PLATFORMS,
     Entity,
@@ -19,6 +19,7 @@ import esphome.config_validation as cv
 from esphome.const import (
     CONF_DEVICE_ID,
     CONF_ID,
+    CONF_TIME_ID,
     DEVICE_CLASS_BATTERY,
     DEVICE_CLASS_BATTERY_CHARGING,
     DEVICE_CLASS_CONNECTIVITY,
@@ -202,6 +203,8 @@ ENTITIES = {
         options={"icon": "mdi:counter", "entity_category": ENTITY_CATEGORY_CONFIG},
     ),
     "beep": Entity("button", "Beep", options={"icon": "mdi:bullhorn"}),
+    # Heard on Aero only.
+    "chant": Entity("button", "Football chant", options={"icon": "mdi:soccer"}, default=False),
 }
 
 CONFIG_SCHEMA = cv.All(
@@ -210,6 +213,8 @@ CONFIG_SCHEMA = cv.All(
         {
             cv.GenerateID(): cv.declare_id(EucLeaperkim),
             cv.Optional(CONF_DEVICE_ID): cv.sub_device_id,
+            # Sets the wheel's clock from this time source once after each connection.
+            cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
             **entity_schema(ENTITIES),
         }
     )
@@ -221,6 +226,8 @@ CONFIG_SCHEMA = cv.All(
 async def to_code(config):
     var = await ble_client.new_ble_node_component(config)
     parent = config[CONF_ID]
+    if CONF_TIME_ID in config:
+        cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
 
     await create_slot_entities(
         config,
@@ -252,3 +259,4 @@ async def to_code(config):
     buttons = button.sub_buttons(config, parent=parent)
     await buttons("reset_trip", None, apply="reset_trip()")
     await buttons("beep", None, apply="beep()")
+    await buttons("chant", None, apply="chant()")

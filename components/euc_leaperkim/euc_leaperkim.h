@@ -11,6 +11,10 @@
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#ifdef USE_TIME
+#include "esphome/components/time/real_time_clock.h"
+#endif
 
 #include "protocol.h"
 
@@ -71,6 +75,10 @@ class EucLeaperkim : public ble_client::BLEClientNode, public PollingComponent {
   bool set_max_charge_voltage(float volts);
   bool reset_trip();
   bool beep();
+  bool chant();
+#ifdef USE_TIME
+  void set_time(time::RealTimeClock *time) { this->time_ = time; }
+#endif
 
  protected:
   static constexpr uint8_t MAX_CELLS = 48;
@@ -87,6 +95,8 @@ class EucLeaperkim : public ble_client::BLEClientNode, public PollingComponent {
   void reset_();
   bool live_() const;
   bool send_(const Command &command);
+  void chant_step_(size_t tone);
+  void sync_time_();
   bool legacy_pair_() const { return this->common_.model_id < FIRST_LDAP_MODEL; }
   void publish_(SensorSlot slot, float value);
   void publish_(BinarySensorSlot slot, bool value);
@@ -116,6 +126,10 @@ class EucLeaperkim : public ble_client::BLEClientNode, public PollingComponent {
   bool has_settings_{false};
   bool headlight_stale_{false};  // the settings held predate a headlight command
   bool has_model_{false};
+#ifdef USE_TIME
+  time::RealTimeClock *time_{nullptr};
+  bool time_synced_{false};  // once per connection
+#endif
 };
 
 }  // namespace esphome::euc_leaperkim

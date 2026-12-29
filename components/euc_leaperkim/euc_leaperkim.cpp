@@ -34,6 +34,9 @@ void EucLeaperkim::reset_() {
   this->headlight_stale_ = false;
   this->packs_ = {};
   this->wheel_soc_ = NAN;
+#ifdef USE_TIME
+  this->time_synced_ = false;
+#endif
 }
 
 bool EucLeaperkim::live_() const {
@@ -119,6 +122,8 @@ void EucLeaperkim::handle_frame_(const uint8_t *frame, size_t len) {
 
 void EucLeaperkim::update() {
   const bool live = this->live_();
+  if (live)
+    this->sync_time_();
   this->publish_(BINARY_SENSOR_CONNECTED, live);
 
   if (!live) {
@@ -263,6 +268,42 @@ bool EucLeaperkim::set_headlight(bool on) {
 bool EucLeaperkim::reset_trip() { return this->send_(build_trip_reset(this->legacy_pair_())); }
 
 bool EucLeaperkim::beep() { return this->send_(build_beep(this->legacy_pair_())); }
+
+bool EucLeaperkim::chant() {
+  if (!this->live_()) {
+    ESP_LOGW(TAG, "Command not sent: the wheel is not connected");
+    return false;
+  }
+  this->chant_step_(0);
+  return true;
+}
+
+void EucLeaperkim::sync_time_() {
+#ifdef USE_TIME
+  if (this->time_ == nullptr || this->time_synced_)
+    return;
+  const ESPTime utc = this->time_->utcnow();
+  if (!utc.is_valid())
+    return;  // the clock of the ESP32 is not set yet; try again on the next update
+  // The frame carries whole hours only. Shifting the time by the same whole hours keeps the
+  // wheel's UTC clock exact in zones with a half-hour offset.
+  const int8_t zone_hours = static_cast<int8_t>(ESPTime::timezone_offset() / 3600);
+  const ESPTime t = ESPTime::from_epoch_utc(utc.timestamp + zone_hours * 3600);
+  if (this->send_(build_time_sync(t.year, t.month, t.day_of_month, t.hour, t.minute, t.second, zone_hours))) {
+    this->time_synced_ = true;
+    ESP_LOGI(TAG, "Clock of the wheel set to %04u-%02u-%02u %02u:%02u:%02u UTC%+d", t.year, t.month, t.day_of_month,
+             t.hour, t.minute, t.second, zone_hours);
+  }
+#endif
+}
+
+void EucLeaperkim::chant_step_(size_t tone) {
+  // The shortest tone at the lowest volume; the rhythm is in the pauses. A failed write ends it.
+  if (!this->send_(build_tone(1, 1)) || tone + 1 >= CHANT_TONES)
+    return;
+  // Pressing the button again restarts the rhythm: the timeout name is reused.
+  this->set_timeout("chant", CHANT_GAPS_MS[tone], [this, tone]() { this->chant_step_(tone + 1); });
+}
 
 bool EucLeaperkim::set_max_charge_voltage(float volts) {
   // The limit is sent relative to a per-model base; a wrong base shifts it by 24 V.
